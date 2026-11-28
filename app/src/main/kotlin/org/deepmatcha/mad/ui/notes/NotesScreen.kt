@@ -235,7 +235,7 @@ fun NotesScreen(
                                 it.folderId == note.folderId
                             }
                             ?.displayName
-                            ?: "Added Notes"
+                            ?: "User Notes"
 
                         TaskCard(
                             date = note.dateAt?.date,

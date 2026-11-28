@@ -16,6 +16,7 @@ import org.deepmatcha.mad.ui.components.BottomBar
 import org.deepmatcha.mad.ui.components.MoaTab
 import org.deepmatcha.mad.ui.home.HomeScreen
 import org.deepmatcha.mad.ui.notes.FolderNotesScreen
+import org.deepmatcha.mad.ui.notes.NoteEditorScreen
 import org.deepmatcha.mad.ui.notes.NotesScreen
 import org.deepmatcha.mad.ui.notes.NotesTab
 import org.deepmatcha.mad.ui.tasks.TaskDetailScreen
@@ -37,24 +38,32 @@ fun MoaMainScreen() {
     var selectedAssignmentId by rememberSaveable {
         mutableStateOf<String?>(null)
     }
+    // 노트 추가 화면 상태
+    var isAddingNote by rememberSaveable {
+        mutableStateOf(false)
+    }
+    // 노트를 추가하기 시작한 폴더
+    var editorStartFolderId by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
 
     var previewNote by remember {
         mutableStateOf<NoteItem?>(null)
     }
 
-    var showAddNotice by remember {
-        mutableStateOf(false)
-    }
-
+    // 시스템 뒤로 가기
     BackHandler(
         enabled = selectedAssignmentId != null ||
+                isAddingNote ||
                 selectedFolderId != null
     ) {
         when {
             selectedAssignmentId != null -> {
                 selectedAssignmentId = null
             }
-
+            isAddingNote -> {
+                isAddingNote = false
+            }
             selectedFolderId != null -> {
                 selectedFolderId = null
             }
@@ -88,49 +97,83 @@ fun MoaMainScreen() {
                 }
 
                 MoaTab.NOTES -> {
-                    val folderId = selectedFolderId
 
-                    if (folderId == null) {
-                        NotesScreen(
-                            selectedTab = selectedNotesTab,
-                            onTabChange = {
-                                selectedNotesTab = it
-                            },
-                            onFolderClick = {
-                                selectedNotesTab = NotesTab.COURSES
-                                selectedFolderId = it
-                            },
-                            onAssignmentClick = {
-                                selectedAssignmentId = it
-                            },
-                            onNoteClick = {
-                                previewNote = it
-                            },
-                            onAddClick = {
-                                showAddNotice = true
-                            }
-                        )
-                    } else {
-                        FolderNotesScreen(
-                            folderId = folderId,
-                            onBackClick = {
-                                selectedFolderId = null
-                            },
-                            onAddClick = {
-                                showAddNotice = true
-                            },
-                            onAssignmentClick = {
-                                selectedAssignmentId = it
-                            },
-                            onNoteClick = {
-                                previewNote = it
-                            }
-                        )
+                    when {
+                        // 노트 추가 화면
+                        isAddingNote -> {
+                            NoteEditorScreen(
+                                initialFolderId = editorStartFolderId,
+                                onBackClick = {
+                                    isAddingNote = false
+                                },
+                                onSaved = { savedNote ->
+                                    isAddingNote = false
+
+                                    // 저장된 노트가 있는 화면으로 이동
+                                    if (savedNote.folderId != null) {
+                                        selectedFolderId =
+                                            savedNote.folderId
+                                        selectedNotesTab =
+                                            NotesTab.COURSES
+                                    } else {
+                                        selectedFolderId = null
+                                        selectedNotesTab =
+                                            NotesTab.ALL_NOTES
+                                    }
+                                }
+                            )
+                        }
+
+                        // Notes 전체 / Courses
+                        selectedFolderId == null -> {
+                            NotesScreen(
+                                selectedTab = selectedNotesTab,
+                                onTabChange = {
+                                    selectedNotesTab = it
+                                },
+                                onFolderClick = {
+                                    selectedNotesTab = NotesTab.COURSES
+                                    selectedFolderId = it
+                                },
+                                onAssignmentClick = {
+                                    selectedAssignmentId = it
+                                },
+                                onNoteClick = {
+                                    previewNote = it
+                                },
+                                onAddClick = {
+                                    editorStartFolderId = null
+                                    isAddingNote = true
+                                }
+                            )
+                        }
+
+                        // 선택한 과목의 노트
+                        else -> {
+                            val folderId = selectedFolderId!!
+
+                            FolderNotesScreen(
+                                folderId = folderId,
+                                onBackClick = {
+                                    selectedFolderId = null
+                                },
+                                onAddClick = {
+                                    editorStartFolderId = folderId
+                                    isAddingNote = true
+                                },
+                                onAssignmentClick = {
+                                    selectedAssignmentId = it
+                                },
+                                onNoteClick = {
+                                    previewNote = it
+                                }
+                            )
+                        }
                     }
                 }
             }
 
-            // 과제 상세 화면을 현재 화면 위에 표시
+            // 기존 과제 상세 화면
             selectedAssignmentId?.let { assignmentId ->
                 TaskDetailScreen(
                     assignmentId = assignmentId,
@@ -141,14 +184,15 @@ fun MoaMainScreen() {
             }
         }
 
-        // 과제 상세 화면에서는 하단 바 숨김
+        // 노트 추가 화면에서는 BottomBar 유지
+        // 과제 상세 화면에서는 숨김
         if (selectedAssignmentId == null) {
             BottomBar(
                 selectedTab = selectedTab,
                 onTabSelected = { tab ->
                     selectedTab = tab
-
                     if (tab != MoaTab.NOTES) {
+                        isAddingNote = false
                         selectedFolderId = null
                     }
                 },
@@ -159,7 +203,7 @@ fun MoaMainScreen() {
         }
     }
 
-    // 일반 메모 / 공지는 우선 읽기 전용으로 표시
+    // 일반 메모 내용 보기
     val note = previewNote
 
     if (note != null) {
@@ -184,30 +228,6 @@ fun MoaMainScreen() {
                     }
                 ) {
                     Text("닫기")
-                }
-            }
-        )
-    }
-
-    // 노트 추가 화면은 다음 단계에서 연결
-    if (showAddNotice) {
-        AlertDialog(
-            onDismissRequest = {
-                showAddNotice = false
-            },
-            title = {
-                Text("노트 추가")
-            },
-            text = {
-                Text("노트 추가 화면은 다음 단계에서 구현할 예정이에요.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showAddNotice = false
-                    }
-                ) {
-                    Text("확인")
                 }
             }
         )
