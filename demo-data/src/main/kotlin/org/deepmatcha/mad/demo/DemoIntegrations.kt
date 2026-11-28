@@ -34,25 +34,45 @@ import org.deepmatcha.mad.contract.ReviewAction
 import org.deepmatcha.mad.contract.ReviewStatus
 import org.deepmatcha.mad.contract.SyncService
 
+/** 데모 로그인에서 일부러 거절하는 비밀번호. 오류 화면 확인용이다. */
+private const val REJECTED_DEMO_PASSWORD = "wrong"
+
 internal class DemoIntegrations(
     private val fixtures: DemoFixtures,
     private val local: DemoLocalData,
     private val preferences: DemoSettings,
 ) : IntegrationsService, SyncService, AnalysisService, GoogleCalendarRepository {
-    private val integrations = listOf(
-        IntegrationStatus(Provider.SCHOOL, true, AuthState.AUTHENTICATED, fixtures.partial),
-        IntegrationStatus(Provider.GOOGLE_CALENDAR, true, AuthState.AUTHENTICATED, fixtures.successful),
-        IntegrationStatus(Provider.AI, false, AuthState.DISCONNECTED, null),
+    // 학교 계정은 연결되지 않은 상태로 시작해서 로그인 흐름을 볼 수 있게 한다.
+    private val integrations = MutableStateFlow(
+        listOf(
+            IntegrationStatus(Provider.SCHOOL, false, AuthState.DISCONNECTED, null),
+            IntegrationStatus(Provider.GOOGLE_CALENDAR, true, AuthState.AUTHENTICATED, fixtures.successful),
+            IntegrationStatus(Provider.AI, false, AuthState.DISCONNECTED, null),
+        ),
     )
     private val google = GoogleCalendarInfo("demo-calendar", "개인 일정", primary = true, writable = true)
     private val syncJobs = MutableStateFlow(mapOf<String, SyncPreview>())
     private val analysisResults = MutableStateFlow(mapOf<String, AnalysisResult>())
     private val reviews = MutableStateFlow(listOf(fixtures.review))
 
-    override fun observeIntegrations() = flowOf(integrations)
+    override fun observeIntegrations() = integrations
+
+    /**
+     * 실제 학교 서버에는 접속하지 않는 흉내 로그인.
+     * 빈 값이 아니면 받아들이고, 오류 화면을 볼 수 있도록 정해 둔 비밀번호만 거절한다.
+     */
+    override suspend fun connectSchool(studentId: String, password: String): ApiResult<IntegrationStatus> {
+        delay(600)
+        if (studentId.isBlank() || password.isEmpty()) return invalidArgument()
+        if (password == REJECTED_DEMO_PASSWORD) {
+            return ApiResult.Failure(ApiErrorCode.UNAUTHENTICATED, retryable = true)
+        }
+        val connected = IntegrationStatus(Provider.SCHOOL, true, AuthState.AUTHENTICATED, fixtures.partial)
+        integrations.update { list -> list.map { if (it.provider == Provider.SCHOOL) connected else it } }
+        return ApiResult.Success(connected)
+    }
 
     // Device authentication and writes to external services require a real implementation.
-    override suspend fun connectSchool(studentId: String, password: String) = unsupported()
     override suspend fun refreshSchoolAuth() = unsupported()
     override suspend fun beginGoogleAuth() = unsupported()
     override suspend fun completeGoogleAuth(result: GoogleAuthResult) = unsupported()
@@ -85,7 +105,7 @@ internal class DemoIntegrations(
     }
 
     override fun observeSyncStatus(provider: Provider) =
-        flowOf(integrations.single { it.provider == provider }.sync ?: fixtures.idle)
+        integrations.map { list -> list.single { it.provider == provider }.sync ?: fixtures.idle }
 
     override fun observeCourseSyncStatus(courseId: String) =
         local.observeCourses().map { courses -> courses.find { it.id == courseId }?.sync ?: fixtures.idle }
