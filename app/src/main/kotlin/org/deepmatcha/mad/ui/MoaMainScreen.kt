@@ -20,6 +20,8 @@ import org.deepmatcha.mad.ui.notes.NoteEditorScreen
 import org.deepmatcha.mad.ui.notes.NotesScreen
 import org.deepmatcha.mad.ui.notes.NotesTab
 import org.deepmatcha.mad.ui.tasks.TaskDetailScreen
+import org.deepmatcha.mad.ui.weekly.TimetableRegisterScreen
+import org.deepmatcha.mad.ui.weekly.WeeklyScreen
 
 @Composable
 fun MoaMainScreen() {
@@ -51,15 +53,29 @@ fun MoaMainScreen() {
         mutableStateOf<NoteItem?>(null)
     }
 
+    // 시간표 등록 화면 상태
+    var isRegisteringTimetable by rememberSaveable {
+        mutableStateOf(false)
+    }
+    // 시간표에서 수업을 눌러 들어온 경우, 고칠 수업
+    var editingTimetableEntryId by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
     // 시스템 뒤로 가기
     BackHandler(
         enabled = selectedAssignmentId != null ||
+                isRegisteringTimetable ||
                 isAddingNote ||
                 selectedFolderId != null
     ) {
         when {
             selectedAssignmentId != null -> {
                 selectedAssignmentId = null
+            }
+            isRegisteringTimetable -> {
+                isRegisteringTimetable = false
+                editingTimetableEntryId = null
             }
             isAddingNote -> {
                 isAddingNote = false
@@ -90,10 +106,29 @@ fun MoaMainScreen() {
                 }
 
                 MoaTab.WEEKLY -> {
-                    ScreenPlaceholder(
-                        title = "Weekly",
-                        description = "시간표 화면 구현 예정"
-                    )
+                    if (isRegisteringTimetable) {
+                        TimetableRegisterScreen(
+                            initialEntryId = editingTimetableEntryId,
+                            onDone = {
+                                isRegisteringTimetable = false
+                                editingTimetableEntryId = null
+                            }
+                        )
+                    } else {
+                        WeeklyScreen(
+                            onAssignmentClick = { assignmentId ->
+                                selectedAssignmentId = assignmentId
+                            },
+                            onRegisterClick = {
+                                editingTimetableEntryId = null
+                                isRegisteringTimetable = true
+                            },
+                            onClassClick = { entryId ->
+                                editingTimetableEntryId = entryId
+                                isRegisteringTimetable = true
+                            }
+                        )
+                    }
                 }
 
                 MoaTab.NOTES -> {
@@ -185,8 +220,8 @@ fun MoaMainScreen() {
         }
 
         // 노트 추가 화면에서는 BottomBar 유지
-        // 과제 상세 화면에서는 숨김
-        if (selectedAssignmentId == null) {
+        // 과제 상세와 시간표 등록 화면에서는 숨김
+        if (selectedAssignmentId == null && !isRegisteringTimetable) {
             BottomBar(
                 selectedTab = selectedTab,
                 onTabSelected = { tab ->
@@ -230,28 +265,6 @@ fun MoaMainScreen() {
                     Text("닫기")
                 }
             }
-        )
-    }
-}
-
-@Composable
-private fun ScreenPlaceholder(
-    title: String,
-    description: String
-) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineLarge
-        )
-
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium
         )
     }
 }
