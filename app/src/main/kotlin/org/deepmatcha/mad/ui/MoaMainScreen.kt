@@ -1,4 +1,3 @@
-
 package org.deepmatcha.mad.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background

@@ -238,7 +238,7 @@ fun NoteEditorScreen(
 
                         Text(
                             text = selectedFolder?.displayName
-                                ?: "Just Notes",
+                                ?: "User File",
                             modifier = Modifier.weight(1f),
                             color = EditorGray,
                             fontSize = 14.sp,

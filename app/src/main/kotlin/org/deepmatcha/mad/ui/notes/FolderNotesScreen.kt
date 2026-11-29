@@ -2,6 +2,7 @@ package org.deepmatcha.mad.ui.notes
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -47,7 +49,20 @@ import org.deepmatcha.mad.ui.theme.MoaBlue
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.window.Dialog
+import org.deepmatcha.mad.ui.components.Button as MoaButton
+import androidx.compose.ui.text.style.TextAlign
 private val NoteText = Color(0xFF171923)
 private val NoteGray = Color(0xFF9297A2)
 private val NoteFolderBlue = Color(0xFF26BED8)
@@ -74,6 +89,24 @@ fun FolderNotesScreen(
     val notes by remember(dependencies, folderId) {
         dependencies.notes.observeNotes(folderId = folderId)
     }.collectAsState(initial = emptyList())
+
+    var showOverdue by rememberSaveable(folderId) {
+        mutableStateOf(false)
+    }
+
+    // 한국 시간 계산은 공통 함수에서 담당합니다.
+    val nowKst = rememberNoteNowKst()
+
+    val visibleNotes = remember(notes, showOverdue, nowKst) {
+        sortedNotesForDisplay(notes, showOverdue, nowKst)
+    }
+
+    // 노트마다 하나의 카드를 보여주며, 정렬된 visibleNotes 순서를 유지합니다.
+
+    val visibleEditableNoteIds = visibleNotes
+        .filter { it.kind == NoteKind.LOCAL }
+        .map { it.id }
+        .toSet()
 
     val folderName = folders.firstOrNull {
         it.folderId == folderId
@@ -130,14 +163,10 @@ fun FolderNotesScreen(
         mutableStateOf(false)
     }
 
-    val editableNoteIds = notes
-        .filter { it.kind == NoteKind.LOCAL }
-        .map { it.id }
-        .toSet()
-
     // 삭제되거나 이동된 노트는 선택 상태에서 제외
-    LaunchedEffect(editableNoteIds) {
-        selectedNoteIds = selectedNoteIds.intersect(editableNoteIds)
+    LaunchedEffect(visibleEditableNoteIds) {
+        selectedNoteIds =
+            selectedNoteIds.intersect(visibleEditableNoteIds)
     }
 
     fun toggleSelection(noteId: String) {
@@ -155,7 +184,7 @@ fun FolderNotesScreen(
 
         if (note != null) {
             if (isDeleteMode) {
-                if (note.kind == NoteKind.LOCAL) {
+                if (note.id in visibleEditableNoteIds) {
                     toggleSelection(note.id)
                 }
             } else if (note.kind == NoteKind.LOCAL) {
@@ -210,18 +239,7 @@ fun FolderNotesScreen(
             }
         }
 
-    // 날짜별 노트 그룹
-    val dates = mutableListOf<LocalDate?>()
-
-    dates.addAll(
-        notes.mapNotNull { it.dateAt?.date }
-            .distinct()
-            .sorted()
-    )
-
-    if (notes.any { it.dateAt == null }) {
-        dates.add(null)
-    }
+    
 
     Column(
         modifier = modifier
@@ -289,7 +307,7 @@ fun FolderNotesScreen(
             }
         }
 
-        // 폴더 이름 클릭 시 이름 변경
+        // 폴더 이름 옆 연필 아이콘으로 이름 변경
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -327,15 +345,12 @@ fun FolderNotesScreen(
 
             Spacer(Modifier.width(10.dp))
 
+
+            // 폴더 이름
             Text(
                 text = folderName,
                 modifier = Modifier
-                    .weight(1f)
-                    .clickable {
-                        newFolderName = folderName
-                        dialogError = null
-                        showRenameDialog = true
-                    }
+                    .weight(1f, fill = false)
                     .padding(vertical = 8.dp),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -343,6 +358,27 @@ fun FolderNotesScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+
+            Spacer(Modifier.width(4.dp))
+
+            // 폴더 이름 변경 아이콘
+            IconButton(
+                onClick = {
+                    newFolderName = folderName
+                    dialogError = null
+                    showRenameDialog = true
+                },
+                enabled = !isBusy && !isDeleteMode,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = "폴더 이름 변경",
+                    modifier = Modifier.size(19.dp),
+                    tint = NoteGray
+                )
+            }
+
         }
 
         // 삭제 선택 툴바
@@ -371,20 +407,20 @@ fun FolderNotesScreen(
                         selectedNoteIds =
                             if (
                                 selectedNoteIds.size ==
-                                editableNoteIds.size
+                                visibleEditableNoteIds.size
                             ) {
                                 emptySet()
                             } else {
-                                editableNoteIds
+                                visibleEditableNoteIds
                             }
                     },
-                    enabled = editableNoteIds.isNotEmpty()
+                    enabled = visibleEditableNoteIds.isNotEmpty()
                 ) {
                     Text(
                         text = if (
                             selectedNoteIds.size ==
-                            editableNoteIds.size &&
-                            editableNoteIds.isNotEmpty()
+                            visibleEditableNoteIds.size &&
+                            visibleEditableNoteIds.isNotEmpty()
                         ) {
                             "선택 해제"
                         } else {
@@ -437,6 +473,36 @@ fun FolderNotesScreen(
             )
         }
 
+        // Show passed tasks 체크박스 (정렬은 공통 함수에서 자동 적용)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .toggleable(
+                    value = showOverdue,
+                    onValueChange = { checked ->
+                        showOverdue = checked
+                        selectedNoteIds = emptySet()
+                    }
+                )
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "Show past-due tasks",
+                fontSize = 12.sp,
+                color = NoteGray
+            )
+            Spacer(Modifier.width(6.dp))
+            Checkbox(
+                checked = showOverdue,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(checkedColor = MoaBlue)
+            )
+        }
+
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(
@@ -447,142 +513,133 @@ fun FolderNotesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(15.dp)
         ) {
-            if (notes.isEmpty()) {
+            if (visibleNotes.isEmpty()) {
                 item {
-                    Text(
-                        text = "이 폴더에는 아직 노트가 없어요.",
-                        color = NoteGray,
-                        modifier = Modifier.padding(top = 26.dp)
-                    )
+                    Box(
+                        modifier = Modifier.fillParentMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (notes.isEmpty()) {
+                                "This folder is empty"
+                            } else {
+                                "No notes to display.\nTurn on 'Show past-due tasks' to view past-due notes"
+                            },
+                            color = NoteGray,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 21.sp,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
+                    }
                 }
             }
 
+            // 날짜가 같아도 노트 하나당 카드 하나를 표시합니다.
             items(
-                items = dates,
-                key = { it?.toString() ?: "no-date" }
-            ) { date ->
-                val groupedNotes = notes.filter {
-                    it.dateAt?.date == date
-                }
+                items = visibleNotes,
+                key = { note -> note.id }
+            ) { note ->
+                val isOverdueNote = note.isNoteOverdue(nowKst)
+                val date = note.dateAt?.date
 
                 if (isDeleteMode) {
-                    // 삭제 모드에서는 체크박스 표시
+                    // 삭제 모드에서도 노트마다 별도 카드 및 체크박스를 제공합니다.
+                    val canDelete = note.kind == NoteKind.LOCAL
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(25.dp))
-                            .background(Color(0xFFF9FAFD))
+                            .background(
+                                if (isOverdueNote) Color(0xFFFCFCFD)
+                                else Color(0xFFF9FAFD)
+                            )
                             .padding(
                                 horizontal = 16.dp,
                                 vertical = 14.dp
                             ),
-                        verticalArrangement =
-                            Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = formatFolderNoteDate(date),
+                            text = formatFolderNoteDate(date) +
+                                (if (isOverdueNote) " · 지난 기한" else ""),
                             modifier = Modifier.padding(
                                 start = 4.dp,
                                 bottom = 6.dp
                             ),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NoteText
+                            color = if (isOverdueNote) Color(0xFFADB3BE) else NoteText
                         )
 
-                        groupedNotes.forEach { note ->
-                            val canDelete =
-                                note.kind == NoteKind.LOCAL
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(
-                                        RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable(
-                                        enabled = canDelete
-                                    ) {
-                                        toggleSelection(note.id)
-                                    }
-                                    .padding(
-                                        horizontal = 4.dp,
-                                        vertical = 5.dp
-                                    ),
-                                verticalAlignment =
-                                    Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked =
-                                        note.id in selectedNoteIds,
-                                    onCheckedChange = { checked ->
-                                        if (canDelete) {
-                                            selectedNoteIds =
-                                                if (checked) {
-                                                    selectedNoteIds +
-                                                            note.id
-                                                } else {
-                                                    selectedNoteIds -
-                                                            note.id
-                                                }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = canDelete) {
+                                    toggleSelection(note.id)
+                                }
+                                .padding(
+                                    horizontal = 4.dp,
+                                    vertical = 5.dp
+                                ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                modifier = Modifier.alpha(if (isOverdueNote) 0.52f else 1f),
+                                checked = note.id in selectedNoteIds,
+                                onCheckedChange = { checked ->
+                                    if (canDelete) {
+                                        selectedNoteIds = if (checked) {
+                                            selectedNoteIds + note.id
+                                        } else {
+                                            selectedNoteIds - note.id
                                         }
-                                    },
-                                    enabled = canDelete,
-                                    colors =
-                                        CheckboxDefaults.colors(
-                                            checkedColor = MoaBlue,
-                                            uncheckedColor =
-                                                NoteGray
-                                        )
+                                    }
+                                },
+                                enabled = canDelete,
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = MoaBlue,
+                                    uncheckedColor = NoteGray
+                                )
+                            )
+
+                            Spacer(Modifier.width(6.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = note.title,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isOverdueNote) Color(0xFFADB3BE)
+                                        else if (canDelete) NoteText else NoteGray,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
 
-                                Spacer(Modifier.width(6.dp))
-
-                                Column(
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = note.title,
-                                        fontSize = 14.sp,
-                                        fontWeight =
-                                            FontWeight.SemiBold,
-                                        color = if (canDelete) {
-                                            NoteText
-                                        } else {
-                                            NoteGray
-                                        },
-                                        maxLines = 2,
-                                        overflow =
-                                            TextOverflow.Ellipsis
-                                    )
-
-                                    Text(
-                                        text = if (canDelete) {
-                                            note.body
-                                                ?.takeIf {
-                                                    it.isNotBlank()
-                                                }
-                                                ?: "내용 없음"
-                                        } else {
-                                            "학교 연동 항목 · 삭제 불가"
-                                        },
-                                        fontSize = 11.sp,
-                                        color = NoteGray,
-                                        maxLines = 1,
-                                        overflow =
-                                            TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = if (canDelete) {
+                                        note.body?.takeIf { it.isNotBlank() }
+                                            ?: "내용 없음"
+                                    } else {
+                                        "학교 연동 항목 · 삭제 불가"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = if (isOverdueNote) Color(0xFFBBC0C8) else NoteGray,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
                 } else {
-                    // 일반 모드는 기존 TaskCard 사용
+                    // 일반 화면: 날짜가 같아도 TaskCard를 개별 생성합니다.
                     TaskCard(
                         date = date,
-                        tasks = groupedNotes.map {
-                            it.toTaskUiModel()
-                        },
+                        faded = isOverdueNote,
+                        headerTitle = if (isOverdueNote) "지난 기한" else null,
+                        tasks = listOf(note.toTaskUiModel()),
                         showCount = false,
                         onTaskClick = openNote,
                         onToggleCompleted = toggleCompleted
@@ -596,91 +653,257 @@ fun FolderNotesScreen(
     // 폴더 이름 변경
     // -----------------------------
     if (showRenameDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                if (!isBusy) showRenameDialog = false
-            },
-            title = {
-                Text("폴더 이름 변경")
-            },
-            text = {
-                Column {
-                    OutlinedTextField(
+
+        var isFieldFocused by remember {
+            mutableStateOf(false)
+        }
+
+        val dialogShape = RoundedCornerShape(28.dp)
+
+        val closeDialog = {
+            if (!isBusy) {
+                showRenameDialog = false
+                dialogError = null
+            }
+        }
+
+        // 기존 폴더 이름 변경 기능 유지
+        val saveRename: () -> Unit = {
+            val name = newFolderName.trim()
+
+            if (name.isBlank()) {
+                dialogError = "폴더 이름을 입력해 주세요."
+            } else if (!isBusy) {
+                scope.launch {
+                    isBusy = true
+                    dialogError = null
+
+                    try {
+                        when (
+                            dependencies.notes.renameNoteFolder(
+                                folderId,
+                                name
+                            )
+                        ) {
+                            is ApiResult.Success -> {
+                                showRenameDialog = false
+                                dialogError = null
+                            }
+
+                            is ApiResult.Failure -> {
+                                dialogError =
+                                    "이름을 변경하지 못했어요."
+                            }
+                        }
+                    } catch (e: Exception) {
+                        dialogError =
+                            "이름을 변경하지 못했어요."
+                    } finally {
+                        isBusy = false
+                    }
+                }
+            }
+        }
+
+        Dialog(
+            onDismissRequest = closeDialog
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 18.dp,
+                        shape = dialogShape
+                    )
+                    .clip(dialogShape)
+                    .background(Color(0xFFF9FAFD))
+                    .padding(
+                        horizontal = 24.dp,
+                        vertical = 24.dp
+                    ),
+                horizontalAlignment =
+                    Alignment.CenterHorizontally
+            ) {
+
+                // --------------------------
+                // 오른쪽 상단 닫기 버튼
+                // --------------------------
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    IconButton(
+                        onClick = closeDialog,
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEFF2F7))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "닫기",
+                            tint = NoteGray,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                // --------------------------
+                // 폴더 아이콘
+                // --------------------------
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFE5F7FB)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Folder,
+                        contentDescription = null,
+                        tint = NoteFolderBlue,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                // --------------------------
+                // 제목
+                // --------------------------
+                Text(
+                    text = "Rename Folder",
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NoteText
+                )
+
+                Spacer(Modifier.height(7.dp))
+
+                Text(
+                    text = "Give your folder a new name.",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = NoteGray
+                )
+
+                Spacer(Modifier.height(29.dp))
+
+                // --------------------------
+                // Folder name 라벨
+                // --------------------------
+                Text(
+                    text = "Folder name",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 3.dp),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NoteText
+                )
+
+                Spacer(Modifier.height(9.dp))
+
+                // --------------------------
+                // 이름 입력창
+                // --------------------------
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White)
+                        .border(
+                            width = 1.dp,
+                            color = when {
+                                dialogError != null -> MoaRed
+
+                                isFieldFocused ->
+                                    MoaBlue.copy(alpha = 0.75f)
+
+                                else -> Color(0xFFD7DFEA)
+                            },
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        .padding(
+                            horizontal = 16.dp,
+                            vertical = 15.dp
+                        ),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    BasicTextField(
                         value = newFolderName,
                         onValueChange = {
                             newFolderName = it
                             dialogError = null
                         },
-                        label = { Text("폴더 이름") },
+                        enabled = !isBusy,
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (dialogError != null) {
-                        Text(
-                            text = dialogError.orEmpty(),
-                            color = MoaRed,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !isBusy,
-                    onClick = {
-                        val name = newFolderName.trim()
-
-                        if (name.isBlank()) {
-                            dialogError =
-                                "폴더 이름을 입력해 주세요."
-                        } else {
-                            scope.launch {
-                                isBusy = true
-
-                                try {
-                                    when (
-                                        dependencies.notes
-                                            .renameNoteFolder(
-                                                folderId,
-                                                name
-                                            )
-                                    ) {
-                                        is ApiResult.Success -> {
-                                            showRenameDialog = false
-                                            dialogError = null
-                                        }
-
-                                        is ApiResult.Failure -> {
-                                            dialogError =
-                                                "이름을 변경하지 못했어요."
-                                        }
-                                    }
-                                } catch (e: Exception) {
-                                    dialogError =
-                                        "이름을 변경하지 못했어요."
-                                } finally {
-                                    isBusy = false
+                        textStyle = TextStyle(
+                            fontSize = 15.sp,
+                            color = NoteText
+                        ),
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                saveRename()
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged {
+                                isFieldFocused = it.isFocused
+                            },
+                        decorationBox = { innerTextField ->
+                            Box(
+                                contentAlignment =
+                                    Alignment.CenterStart
+                            ) {
+                                if (newFolderName.isEmpty()) {
+                                    Text(
+                                        text = "Enter folder name",
+                                        fontSize = 14.sp,
+                                        color = Color(0xFFA7ACB6)
+                                    )
                                 }
+
+                                innerTextField()
                             }
                         }
-                    }
-                ) {
-                    Text("저장")
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isBusy,
-                    onClick = {
-                        showRenameDialog = false
-                    }
-                ) {
-                    Text("취소")
+
+                // --------------------------
+                // 오류 메시지
+                // --------------------------
+                if (dialogError != null) {
+                    Spacer(Modifier.height(9.dp))
+
+                    Text(
+                        text = dialogError.orEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                        fontSize = 12.sp,
+                        color = MoaRed
+                    )
                 }
+
+                Spacer(Modifier.height(28.dp))
+                MoaButton(
+                    text = "Save Changes",
+                    onClick = saveRename,
+                    enabled = newFolderName.isNotBlank(),
+                    isLoading = isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-        )
+        }
     }
+
 
     // -----------------------------
     // 개별 노트 수정
@@ -730,7 +953,7 @@ fun FolderNotesScreen(
                         TextButton(
                             onClick = {
                                 val initial =
-                                    editDate ?: LocalDate.now()
+                                    editDate ?: LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))
 
                                 DatePickerDialog(
                                     context,
@@ -887,7 +1110,7 @@ fun FolderNotesScreen(
                             // 각 노트의 삭제 결과를 확인
                             val targets =
                                 selectedNoteIds.intersect(
-                                    editableNoteIds
+                                    visibleEditableNoteIds
                                 )
 
                             val failedIds =
@@ -960,3 +1183,5 @@ private fun formatFolderNoteDate(
         )
     ) ?: "No Dates"
 }
+
+
