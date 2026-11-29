@@ -108,6 +108,23 @@ class PlannerBackendTest {
         assertEquals(listOf(memo.id), backend.notes.observeNotes(includeHidden = true).first().map { it.id })
     }
 
+    @Test fun deletingLocalFolderKeepsItsNotesAcrossReopen() = runBlocking {
+        val store = SchoolStore(file)
+        store.upsertCourses(listOf(SchoolCourseRecord("A", "Lab"))).ok()
+        val schoolFolderId = store.state.value.courses.keys.single()
+        val notes = LocalNotes(store)
+        val folder = notes.createNoteFolder("Projects").ok()
+        val note = notes.createLocalNote(LocalNoteInput("Read", "Example", null, folder.id, null)).ok()
+
+        assertEquals(ApiErrorCode.UNSUPPORTED, (notes.deleteNoteFolder(schoolFolderId) as ApiResult.Failure).code)
+        notes.deleteNoteFolder(folder.id).ok()
+
+        val reopened = LocalNotes(SchoolStore(file))
+        assertEquals(listOf(schoolFolderId), reopened.observeNoteCourseSummaries().first().map { it.folderId })
+        assertEquals(note.copy(folderId = null), reopened.getNote(note.id).ok())
+        assertEquals(ApiErrorCode.NOT_FOUND, (reopened.deleteNoteFolder(folder.id) as ApiResult.Failure).code)
+    }
+
     @Test fun timedAndImmediateAlertsFollowSettingsApprovalAndCompletion() = runBlocking {
         val store = SchoolStore(file)
         store.upsertCourses(listOf(SchoolCourseRecord("A", "Lab"))).ok()

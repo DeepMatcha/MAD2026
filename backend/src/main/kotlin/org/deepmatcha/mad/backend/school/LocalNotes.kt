@@ -82,6 +82,19 @@ internal class LocalNotes(private val store: SchoolStore) : NotesRepository {
         state.copy(planner = next) to ApiResult.Success(folder)
     }
 
+    override suspend fun deleteNoteFolder(folderId: String): ApiResult<Unit> = store.update { state ->
+        val folder = state.folders()[folderId] ?: return@update state to notFound()
+        if (folder.kind != FolderKind.LOCAL) return@update state to unsupported()
+
+        val planner = state.planner.copy(
+            localFolders = state.planner.localFolders - folderId,
+            notes = state.planner.notes.mapValues { (_, note) ->
+                if (note.folderId == folderId) note.copy(folderId = null, courseId = null) else note
+            },
+        )
+        state.copy(planner = planner) to ApiResult.Success(Unit)
+    }
+
     private fun SchoolState.save(note: NoteItem) =
         copy(planner = planner.copy(notes = planner.notes + (note.id to note))) to ApiResult.Success(note)
 

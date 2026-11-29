@@ -3,10 +3,6 @@ package org.deepmatcha.mad.ui.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,7 +30,7 @@ import java.time.ZoneId
 
 @Composable
 fun HomeScreen(
-    userName: String = "길동",
+    userName: String = "Serena",
     onSettingsClick: () -> Unit = {},
     onTaskClick: (String) -> Unit = {}
 ) {
@@ -105,7 +101,7 @@ fun HomeScreen(
         contentPadding = PaddingValues(
             start = 22.dp,
             end = 22.dp,
-            top = 28.dp,
+            top = 40.dp,
             bottom = 130.dp
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -116,20 +112,29 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    text = "${userName}님\n오늘도 좋은 하루에요!!",
-                    color = Color(0xFF171923),
-                    fontSize = 25.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.Bold
-                )
 
-                IconButton(onClick = onSettingsClick) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = "설정"
+                Column(
+                    modifier = Modifier.padding(
+                        top = 20.dp,
+                        bottom = 20.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = "Hi, $userName!",
+                        color = Color(0xFF171923),
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = "Here's your day at a glance",
+                        color = Color(0xFF9297A2),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
+
             }
         }
 
