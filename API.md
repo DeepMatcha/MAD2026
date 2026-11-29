@@ -138,6 +138,7 @@
 | `setNoteCompleted` | `noteId: String, completed: Boolean` | `ApiResult<NoteItem>` | Notes 목록의 체크 원형 처리. 과제 링크가 있으면 `setUserCompleted`와 동일한 상태를 갱신. 일반 메모·학교 공지 기반 항목은 로컬 완료 상태를 갱신. |
 | `createNoteFolder` | `name: String` | `ApiResult<NoteFolder>` | **Courses의 + 버튼**에 대응하는 사용자 지정 폴더 생성. 빈 이름 불허. |
 | `renameNoteFolder` | `folderId: String, displayName: String` | `ApiResult<NoteFolder>` | 학교 과목 기본 폴더·직접 생성한 폴더 모두 표시 이름 변경. 학교 `Course.name`은 변경하지 않음. |
+| `deleteNoteFolder` | `folderId: String` | `ApiResult<Unit>` | 직접 생성한 폴더를 삭제하고, 포함된 메모는 All Notes의 미분류 항목으로 옮긴다. 학교 과목 폴더는 `UNSUPPORTED`, 없는 폴더는 `NOT_FOUND`. |
 
 **데이터 매핑 원칙**
 - `SCHOOL_ASSIGNMENT`는 기존 `Assignment`를 투영하여 표시한다. `dateAt = Assignment.dueAt`, `completed = schoolCompleted || userCompleted`, `link = ASSIGNMENT(id)`로 정의. 기존 과제를 Notes용으로 별도 복제하지 않음. `courseId`에 연동된 기본 Notes 폴더를 `folderId`에 기록한다.

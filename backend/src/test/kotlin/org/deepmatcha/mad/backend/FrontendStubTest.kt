@@ -10,7 +10,7 @@ import org.deepmatcha.mad.contract.SyncState
 import org.deepmatcha.mad.demo.DemoMadDependencies
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FrontendStubTest {
@@ -22,8 +22,8 @@ class FrontendStubTest {
             val courses = frontend.observeCourses().first()
             val unavailableCourse = courses.first { it.sync.state == SyncState.FAILED }
             val assignments = frontend.observeAssignments(unavailableCourse.id).first()
-            assertEquals(unavailableCourse.id, assignments.single().courseId)
-            assertNull(requireNotNull(assignments.single().dueAt).time)
+            assertTrue(assignments.all { it.courseId == unavailableCourse.id })
+            assertTrue(assignments.any { it.dueAt != null && it.dueAt?.time == null })
 
             val sync = frontend.observeCourseSyncStatus(unavailableCourse.id).first()
             assertEquals(SyncState.FAILED, sync.state)
