@@ -1,19 +1,21 @@
 package org.deepmatcha.mad
 
 import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.text.format.Formatter
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
-import android.widget.RadioButton
+import android.widget.CheckBox
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,74 +37,163 @@ class SummaryActivity : ComponentActivity() {
     private var picker: AlertDialog? = null
 
     private lateinit var source: EditText
-    private lateinit var options: Map<GemmaModel, RadioButton>
+    private lateinit var serverUrl: EditText
+    private lateinit var serverModel: EditText
+    private lateinit var serverKey: EditText
+    private lateinit var removeKey: CheckBox
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_summary)
         source = findViewById(R.id.source_text)
+        serverUrl = findViewById(R.id.server_url)
+        serverModel = findViewById(R.id.server_model)
+        serverKey = findViewById(R.id.server_key)
+        removeKey = findViewById(R.id.remove_server_key)
+        loadServerFields()
         source.setText(model.draft)
-        source.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                model.edit(s.toString())
-                render(model.models.value, model.ui.value)
+        source.doAfterTextChanged {
+            model.edit(it.toString())
+            renderCurrent()
+        }
+        for (field in listOf(serverUrl, serverModel, serverKey)) {
+            field.doAfterTextChanged { renderCurrent() }
+        }
+        removeKey.setOnCheckedChangeListener { _, _ -> renderCurrent() }
+        findViewById<EditText>(R.id.crawl_url).apply {
+            setText(model.crawlUrl)
+            doAfterTextChanged {
+                model.crawlUrl = it.toString()
+                renderCurrent()
             }
-            override fun afterTextChanged(s: Editable?) = Unit
-        })
-        options = mapOf(
-            GemmaModel.E2B to findViewById(R.id.choice_e2b),
-            GemmaModel.E4B to findViewById(R.id.choice_e4b),
-        )
-        model.choice?.let { options.getValue(it).isChecked = true }
-        findViewById<RadioGroup>(R.id.model_choices).setOnCheckedChangeListener { _, id ->
-            model.choice = options.entries.firstOrNull { it.value.id == id }?.key
-            render(model.models.value, model.ui.value)
+        }
+        findViewById<EditText>(R.id.crawl_goal).apply {
+            setText(model.crawlGoal)
+            doAfterTextChanged {
+                model.crawlGoal = it.toString()
+                renderCurrent()
+            }
+        }
+        findViewById<RadioGroup>(R.id.ai_modes).apply {
+            isSaveEnabled = false
+            check(when (model.mode) {
+                AiMode.DEVICE -> R.id.mode_device
+                AiMode.SERVER -> R.id.mode_server
+                AiMode.CRAWL -> R.id.mode_crawl
+            })
+            setOnCheckedChangeListener { _, id ->
+                model.switchMode(when (id) {
+                    R.id.mode_server -> AiMode.SERVER
+                    R.id.mode_crawl -> AiMode.CRAWL
+                    else -> AiMode.DEVICE
+                })
+                renderCurrent()
+            }
         }
         findViewById<Button>(R.id.use_model).setOnClickListener { model.selectModel() }
         findViewById<Button>(R.id.cancel_download).setOnClickListener { model.cancelDownload() }
-        findViewById<Button>(R.id.summarize).setOnClickListener { model.summarize() }
+        findViewById<Button>(R.id.cancel_generation).setOnClickListener { model.cancelRequest() }
+        findViewById<Button>(R.id.summarize).setOnClickListener {
+            when (model.mode) {
+                AiMode.DEVICE -> model.summarize()
+                AiMode.SERVER -> model.summarizeOnServer()
+                AiMode.CRAWL -> model.crawl()
+            }
+        }
+        findViewById<Button>(R.id.save_server).setOnClickListener {
+            val key = if (removeKey.isChecked) "" else serverKey.text.toString().takeUnless(String::isBlank)
+            model.saveServer(serverUrl.text.toString(), serverModel.text.toString(), key)
+        }
+        findViewById<Button>(R.id.test_server).setOnClickListener { model.testServer() }
         findViewById<Button>(R.id.pick_source).setOnClickListener { pickResource() }
+        intent.getStringExtra(ASSIGNMENT_ID)?.let { id ->
+            scope.launch {
+                model.seedAssignment(id)
+                if (source.text.toString() != model.draft) source.setText(model.draft)
+            }
+        }
     }
 
     override fun onStart() {
         super.onStart()
         observing = scope.launch {
             model.models.combine(model.ui) { models, ui -> models to ui }
-                .collect { (models, ui) -> render(models, ui) }
+                .collect { (models, ui) ->
+                    if (ui.saved) {
+                        model.acknowledgeSave()
+                        loadServerFields()
+                    }
+                    render(models, ui)
+                }
         }
+    }
+
+    private fun renderCurrent() = render(model.models.value, model.ui.value)
+
+    private fun loadServerFields() {
+        val saved = model.serverSettings
+        serverUrl.setText(saved?.baseUrl.orEmpty())
+        serverModel.setText(saved?.modelId.orEmpty())
+        serverKey.text.clear()
+        serverKey.setHint(if (saved?.hasCredential == true) R.string.server_key_saved else R.string.server_key)
+        removeKey.isChecked = false
+        removeKey.isVisible = saved?.hasCredential == true
     }
 
     private fun render(models: GemmaModelState, ui: SummaryUiState) {
         val busy = ui.downloading || ui.generating || models.download != null
-        val choice = model.choice
-        for ((item, option) in options) {
-            val label = getString(R.string.model_option, item.label, Formatter.formatFileSize(this, item.sizeBytes))
-            option.text = if (item in models.installed) getString(R.string.model_installed, label) else label
-            option.isEnabled = !busy
+        val onDevice = model.mode == AiMode.DEVICE
+        val crawling = model.mode == AiMode.CRAWL
+        val e4b = GemmaModel.E4B
+        val installed = e4b in models.installed
+        val server = model.serverSettings
+        val serverSaved = server != null && serverUrl.text.toString().trim() == server.baseUrl &&
+            serverModel.text.toString().trim() == server.modelId.orEmpty() &&
+            serverKey.text.isBlank() && !removeKey.isChecked
+        findViewById<View>(R.id.device_config).isVisible = onDevice
+        findViewById<View>(R.id.server_config).isVisible = !onDevice
+        findViewById<View>(R.id.summary_input).isVisible = !crawling
+        findViewById<View>(R.id.crawl_input).isVisible = crawling
+        for (id in listOf(R.id.mode_device, R.id.mode_server, R.id.mode_crawl, R.id.server_url,
+            R.id.server_model, R.id.remove_server_key, R.id.crawl_url, R.id.crawl_goal)
+        ) {
+            findViewById<View>(id).isEnabled = !busy
         }
+        serverKey.isEnabled = !busy && !removeKey.isChecked
+        findViewById<Button>(R.id.save_server).isEnabled = !busy && serverUrl.text.isNotBlank() && !serverSaved
+        findViewById<Button>(R.id.test_server).isEnabled = !busy && serverSaved
+        val size = getString(R.string.model_option, e4b.label, Formatter.formatFileSize(this, e4b.sizeBytes))
+        findViewById<TextView>(R.id.model_size).text =
+            if (installed) getString(R.string.model_installed, size) else size
         findViewById<Button>(R.id.use_model).apply {
-            isEnabled = !busy && choice != null && choice != models.selected
-            setText(if (choice in models.installed) R.string.select_installed else R.string.download_model)
+            isEnabled = !busy && e4b != models.selected
+            setText(if (installed) R.string.select_installed else R.string.download_model)
         }
         val transfer = models.download
         findViewById<TextView>(R.id.model_status).text = when {
-            transfer != null && transfer.bytes >= transfer.model.sizeBytes -> getString(R.string.download_verify, transfer.model.label)
-            transfer != null -> getString(R.string.download_status, transfer.model.label,
-                Formatter.formatFileSize(this, transfer.bytes), Formatter.formatFileSize(this, transfer.model.sizeBytes))
-            models.selected != null -> getString(R.string.selected_model, models.selected?.label)
+            transfer != null && transfer.bytes >= transfer.model.sizeBytes -> getString(R.string.download_verify, e4b.label)
+            transfer != null -> getString(R.string.download_status, e4b.label,
+                Formatter.formatFileSize(this, transfer.bytes), Formatter.formatFileSize(this, e4b.sizeBytes))
+            models.selected == e4b -> getString(R.string.selected_model, e4b.label)
             else -> getString(R.string.no_model)
         }
         findViewById<ProgressBar>(R.id.download_progress).apply {
-            visibility = if (ui.downloading) View.VISIBLE else View.GONE
+            isVisible = ui.downloading
             isIndeterminate = transfer == null || transfer.bytes >= transfer.model.sizeBytes
             if (transfer != null) progress = (100 * transfer.bytes / transfer.model.sizeBytes).toInt()
         }
-        findViewById<Button>(R.id.cancel_download).visibility = if (ui.downloading) View.VISIBLE else View.GONE
-        source.isEnabled = !ui.generating
-        findViewById<Button>(R.id.pick_source).isEnabled = !ui.generating
-        findViewById<Button>(R.id.summarize).isEnabled =
-            !busy && choice != null && choice == models.selected && model.draft.isNotBlank()
+        findViewById<Button>(R.id.cancel_download).isVisible = ui.downloading
+        findViewById<Button>(R.id.cancel_generation).isVisible = ui.cancellable
+        source.isEnabled = !busy
+        findViewById<Button>(R.id.pick_source).isEnabled = !busy
+        findViewById<Button>(R.id.summarize).apply {
+            setText(if (crawling) R.string.start_crawl else R.string.summarize)
+            isEnabled = !busy && when (model.mode) {
+                AiMode.DEVICE -> models.selected == e4b && model.draft.isNotBlank()
+                AiMode.SERVER -> serverSaved && model.draft.isNotBlank()
+                AiMode.CRAWL -> serverSaved && model.crawlUrl.isNotBlank() && model.crawlGoal.isNotBlank()
+            }
+        }
         findViewById<TextView>(R.id.feedback).text = ui.feedback
         findViewById<TextView>(R.id.answer).text = ui.answer
     }
@@ -146,5 +237,11 @@ class SummaryActivity : ComponentActivity() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+    companion object {
+        private const val ASSIGNMENT_ID = "assignment_id"
+
+        fun intent(context: Context, assignmentId: String): Intent =
+            Intent(context, SummaryActivity::class.java).putExtra(ASSIGNMENT_ID, assignmentId)
     }
 }

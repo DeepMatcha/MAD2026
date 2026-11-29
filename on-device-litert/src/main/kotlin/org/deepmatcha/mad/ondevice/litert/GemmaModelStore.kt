@@ -58,6 +58,9 @@ class GemmaModelStore internal constructor(
 
     fun selectedFile(): File? = state.value.selected?.takeIf(::installed)?.let(::modelFile)
 
+    internal fun selectedFile(model: GemmaModel): File? =
+        model.takeIf { it == state.value.selected && installed(it) }?.let(::modelFile)
+
     /** Select an installed model offline, or fetch it and activate it after verification. */
     suspend fun select(model: GemmaModel): File = withContext(Dispatchers.IO) {
         mutex.withLock {

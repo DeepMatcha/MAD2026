@@ -1,16 +1,11 @@
-# 자료 요약 화면과 E2B·E4B 모델 선택
+# 자료 요약과 개인 서버 에이전트
 
-사용자는 자료 요약을 처음 실행할 때 Gemma 4 E2B와 E4B 중 하나를 선택하고 모델을 내려받는다. 두 모델 중 선택한 것만 설치한다. 이후에는 설치된 모델로 오프라인 요약이 가능하며, 모델을 바꿀 때 이미 설치한 파일은 다시 받지 않는다.
+과제 상세의 **자료 요약 · 에이전트**에서 기능을 실행한다. 과제 제목과 설명을 요약 입력에 채우며, 사용자는 원문을 편집하거나 본문이 저장된 수업 자료를 선택할 수 있다.
 
-## 프론트 작업을 시작할 때 사용자에게 확인할 사항
+- **기기 내 E4B**는 모델 용량을 표시하고 사용자가 다운로드를 누르면 약 3.66 GB의 모델 파일을 받는다. 앱은 파일 검증 후 설치 상태를 표시한다. 설치가 끝나면 오프라인으로 요약할 수 있다. [LiteRT 연동](../on-device-litert/README.md)
+- **개인 서버 요약**은 저장한 OpenAI 호환 서버로 화면의 요약 원문을 보낸다. 연결 확인은 서버의 모델 목록과 지정한 모델 ID를 검사한다.
+- **에이전트 크롤링**은 사용자가 입력한 시작 페이지와 조사 목표를 사용한다. Android가 JavaScript를 렌더링하고, 개인 서버 모델이 같은 출처에서 관찰된 링크 중 다음 페이지를 선택한다. 모델은 추가 페이지를 요청하거나 답변을 반환할 수 있다. 화면에는 답변과 실제로 읽은 페이지가 표시된다.
 
-- 자료 상세의 요약 버튼에서 모델을 처음 선택한 뒤, 나중에 모델을 변경하는 메뉴는 요약 화면과 앱 설정 중 어디에 둘까요?
-- 모델 용량은 E2B 약 2.6 GB, E4B 약 3.7 GB입니다. 모바일 데이터 연결에서는 용량 안내 후 다운로드를 허용할까요, Wi-Fi 연결을 기다리게 할까요?
+서버 주소는 HTTPS를 사용한다. API 키와 모델 ID는 선택 사항이다. 모델을 지정하지 않으면 첫 번째 모델을 사용한다. 키는 Android Keystore로 암호화해 저장하고, 서버 주소를 바꾸면 새 주소에 기존 키를 전달하지 않는다. 디버그 빌드는 USB로 연결한 로컬 테스트 서버를 위해 `127.0.0.1`의 키 없는 HTTP를 지원한다.
 
-## 백엔드 연동
-
-참조 화면과 연동 코드는 `backend` 브랜치에 있다. [앱 진입점](https://github.com/DeepMatcha/MAD2026/blob/backend/app/src/main/kotlin/org/deepmatcha/mad/MainActivity.kt)과 [모델 모듈 사용법](https://github.com/DeepMatcha/MAD2026/blob/backend/on-device-litert/README.md)을 참고한다.
-
-- 모델 선택지와 표시 용량은 `GemmaModel.E2B`, `GemmaModel.E4B`의 `label`, `sizeBytes`를 사용한다.
-- `GemmaModelStore.get(context).state`에서 현재 선택 모델(`selected`), 설치된 모델(`installed`), 다운로드 상태(`download`)를 관찰한다. 받는 중에는 `download.bytes`와 `download.model.sizeBytes`로 진행량을 표시한다. 사용자가 진행을 선택한 시점에 `select(model)`을 호출한다. 파일 검증이 끝나야 선택이 바뀌므로, 다운로드 실패 시 기존 선택을 그대로 표시하고 재시도할 수 있게 한다. 공간 부족(`GemmaStorageException`)과 파일 검증 실패(`GemmaIntegrityException`)를 구분해 안내한다.
-- 요약을 요청하면 `OnDeviceSummarizer(context).summarize(text)`에 자료 본문을 전달하고 반환된 `ApiResult<String>`에 따라 요약문 또는 오류를 표시한다. 긴 대기나 오류가 있어도 원문을 계속 읽을 수 있게 한다.
+서버는 `GET /v1/models`와 `POST /v1/chat/completions`를 지원해야 한다. 크롤링에 사용하는 모델은 함수 도구 호출과 `tool` 역할 메시지를 처리해야 한다. 브라우저 도구는 시작 페이지와 같은 스킴·호스트·포트에 있는 문서의 GET 요청을 최대 6페이지까지 수행한다. 대상 사이트에 모델 서버의 키나 로그인 쿠키를 전달하지 않는다.

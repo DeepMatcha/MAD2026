@@ -6,13 +6,13 @@ import kotlinx.coroutines.withContext
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 
-/** Summarizes the supplied material locally with the user's last successfully selected model. */
+/** Summarizes the supplied material locally with the verified Gemma 4 E4B model. */
 class OnDeviceSummarizer(context: Context) {
     private val app = context.applicationContext
 
     suspend fun summarize(text: String): ApiResult<String> = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext ApiResult.Failure(ApiErrorCode.INVALID_ARGUMENT, false)
-        val file = GemmaModelStore.get(app).selectedFile()
+        val file = GemmaModelStore.get(app).selectedFile(GemmaModel.E4B)
             ?: return@withContext ApiResult.Failure(ApiErrorCode.NOT_FOUND, false, "on_device_model_file")
         LiteRtTextEngine(file.nameWithoutExtension, file, app.cacheDir).summarize(text)
     }

@@ -73,25 +73,15 @@ internal class PersonalServerClient(
         )
 
     suspend fun generate(config: PersonalServerConfig, prompt: String): ApiResult<String> {
-        val model = config.modelId ?: when (val result = models(config)) {
+        val model = when (val result = resolveModel(config)) {
             is ApiResult.Failure -> return result
-            is ApiResult.Success -> result.data.firstOrNull()
-                ?: return ApiResult.Failure(ApiErrorCode.NOT_FOUND, retryable = false)
+            is ApiResult.Success -> result.data
         }
-        val body = JsonObject().apply {
-            addProperty("model", model)
-            addProperty("stream", false)
-            add("messages", JsonArray().apply {
-                add(JsonObject().apply {
-                    addProperty("role", "user")
-                    addProperty("content", prompt)
-                })
-            })
-        }
-        return when (val result = request(config, "chat/completions", body.toString())) {
+        val messages = JsonArray().apply { add(chatMessage("user", prompt)) }
+        return when (val result = chat(config, model, messages)) {
             is ApiResult.Failure -> result
             is ApiResult.Success -> {
-                val choice = result.data.array("choices")?.firstOrNull() as? JsonObject ?: return parseFailure()
+                val choice = result.data
                 when (choice.text("finish_reason")) {
                     "content_filter" -> return ApiResult.Failure(ApiErrorCode.FORBIDDEN, retryable = false)
                     "length", "tool_calls", "function_call" -> return parseFailure()
@@ -100,6 +90,34 @@ internal class PersonalServerClient(
                 val content = message.text("content")?.takeIf { it.isNotBlank() } ?: return parseFailure()
                 ApiResult.Success(content)
             }
+        }
+    }
+
+    suspend fun resolveModel(config: PersonalServerConfig): ApiResult<String> {
+        config.modelId?.let { return ApiResult.Success(it) }
+        return when (val result = models(config)) {
+            is ApiResult.Failure -> result
+            is ApiResult.Success -> result.data.firstOrNull()?.let { ApiResult.Success(it) }
+                ?: ApiResult.Failure(ApiErrorCode.NOT_FOUND, retryable = false)
+        }
+    }
+
+    suspend fun chat(
+        config: PersonalServerConfig,
+        model: String,
+        messages: JsonArray,
+        tools: JsonArray? = null,
+    ): ApiResult<JsonObject> {
+        val body = JsonObject().apply {
+            addProperty("model", model)
+            addProperty("stream", false)
+            add("messages", messages)
+            tools?.let { add("tools", it) }
+        }
+        return when (val result = request(config, "chat/completions", body.toString())) {
+            is ApiResult.Failure -> result
+            is ApiResult.Success -> (result.data.array("choices")?.firstOrNull() as? JsonObject)
+                ?.let { ApiResult.Success(it) } ?: parseFailure()
         }
     }
 
@@ -192,6 +210,11 @@ private fun JsonObject.array(name: String): JsonArray? = get(name) as? JsonArray
 
 private fun JsonObject.text(name: String): String? =
     (get(name) as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.asString
+
+internal fun chatMessage(role: String, content: String) = JsonObject().apply {
+    addProperty("role", role)
+    addProperty("content", content)
+}
 
 private fun isLocalAddress(host: String): Boolean {
     val address = host.trim('[', ']').lowercase(Locale.ROOT)
