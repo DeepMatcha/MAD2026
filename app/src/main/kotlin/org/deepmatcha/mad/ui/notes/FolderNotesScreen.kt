@@ -1,4 +1,5 @@
 package org.deepmatcha.mad.ui.notes
+import org.deepmatcha.mad.ui.components.MoaDeleteConfirmDialog
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -129,6 +130,9 @@ fun FolderNotesScreen(
     var showRenameDialog by remember {
         mutableStateOf(false)
     }
+    var showFolderDeleteDialog by remember { mutableStateOf(false) }
+    var folderDeleteError by remember { mutableStateOf<String?>(null) }
+    val isLocalFolder = folders.any { it.folderId == folderId && it.courseId == null }
 
     var newFolderName by remember {
         mutableStateOf("")
@@ -188,12 +192,8 @@ fun FolderNotesScreen(
                     toggleSelection(note.id)
                 }
             } else if (note.kind == NoteKind.LOCAL) {
-                // 직접 작성한 노트는 수정 가능
-                editingNote = note
-                editTitle = note.title
-                editBody = note.body.orEmpty()
-                editDate = note.dateAt?.date
-                dialogError = null
+                // 카드 본문은 미리 보기, 편집은 연필 아이콘에서만 수행
+                onNoteClick(note)
             } else {
                 // 학교 연동 과제는 기존 상세 화면
                 val assignmentId = note.link
@@ -639,10 +639,17 @@ fun FolderNotesScreen(
                         date = date,
                         faded = isOverdueNote,
                         headerTitle = if (isOverdueNote) "지난 기한" else null,
-                        tasks = listOf(note.toTaskUiModel()),
+                        tasks = listOf(
+                            note.toTaskUiModel().copy(canEdit = note.kind == NoteKind.LOCAL)
+                        ),
                         showCount = false,
                         onTaskClick = openNote,
-                        onToggleCompleted = toggleCompleted
+                        onToggleCompleted = toggleCompleted,
+                        onEditClick = { id ->
+                            editingNote = notes.firstOrNull {
+                                it.id == id && it.kind == NoteKind.LOCAL
+                            }
+                        }
                     )
                 }
             }
@@ -900,277 +907,126 @@ fun FolderNotesScreen(
                     isLoading = isBusy,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (isLocalFolder) {
+                    Spacer(Modifier.height(5.dp))
+                    TextButton(
+                        enabled = !isBusy,
+                        onClick = {
+                            showRenameDialog = false
+                            folderDeleteError = null
+                            showFolderDeleteDialog = true
+                        }
+                    ) {
+                        Text("Delete Folder", color = MoaRed,
+                            fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
     }
 
-
-    // -----------------------------
-    // 개별 노트 수정
-    // 일반 모드에서 노트를 누르면 열림
-    // -----------------------------
-    val noteToEdit = editingNote
-
-    if (noteToEdit != null) {
-        AlertDialog(
-            onDismissRequest = {
-                if (!isBusy) editingNote = null
-            },
-            title = {
-                Text("노트 수정")
-            },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = editTitle,
-                        onValueChange = {
-                            editTitle = it
-                            dialogError = null
-                        },
-                        label = { Text("제목") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(Modifier.height(12.dp))
-
-                    OutlinedTextField(
-                        value = editBody,
-                        onValueChange = {
-                            editBody = it
-                        },
-                        label = { Text("내용") },
-                        minLines = 3,
-                        maxLines = 5,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = {
-                                val initial =
-                                    editDate ?: LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))
-
-                                DatePickerDialog(
-                                    context,
-                                    { _, year, month, day ->
-                                        editDate = LocalDate.of(
-                                            year,
-                                            month + 1,
-                                            day
-                                        )
-                                    },
-                                    initial.year,
-                                    initial.monthValue - 1,
-                                    initial.dayOfMonth
-                                ).show()
-                            }
-                        ) {
-                            Icon(
-                                imageVector =
-                                    Icons.Default.DateRange,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-
-                            Spacer(Modifier.width(5.dp))
-
-                            Text(
-                                text = editDate?.toString()
-                                    ?: "날짜 선택",
-                                fontSize = 12.sp
-                            )
-                        }
-
-                        if (editDate != null) {
-                            TextButton(
-                                onClick = { editDate = null }
-                            ) {
-                                Text(
-                                    text = "해제",
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    }
-
-                    if (dialogError != null) {
-                        Text(
-                            text = dialogError.orEmpty(),
-                            fontSize = 12.sp,
-                            color = MoaRed
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !isBusy,
-                    onClick = {
-                        if (editTitle.isBlank()) {
-                            dialogError =
-                                "제목을 입력해 주세요."
-                        } else {
-                            scope.launch {
-                                isBusy = true
-                                dialogError = null
-
-                                try {
-                                    val patch = LocalNotePatch(
-                                        title = PatchField.Set(
-                                            editTitle.trim()
-                                        ),
-                                        body = PatchField.Set(
-                                            editBody.trim()
-                                                .takeIf {
-                                                    it.isNotEmpty()
-                                                }
-                                        ),
-                                        dateAt = PatchField.Set(
-                                            editDate?.let {
-                                                KstMoment(
-                                                    date = it,
-                                                    time =
-                                                        noteToEdit
-                                                            .dateAt?.time
-                                                )
-                                            }
-                                        )
-                                    )
-
-                                    when (
-                                        dependencies.notes
-                                            .updateLocalNote(
-                                                noteToEdit.id,
-                                                patch
-                                            )
-                                    ) {
-                                        is ApiResult.Success -> {
-                                            editingNote = null
-                                            dialogError = null
-                                        }
-
-                                        is ApiResult.Failure -> {
-                                            dialogError =
-                                                "수정하지 못했어요."
-                                        }
-                                    }
-                                } catch (e: Exception) {
-                                    dialogError =
-                                        "수정하지 못했어요."
-                                } finally {
-                                    isBusy = false
+    if (showFolderDeleteDialog && isLocalFolder) {
+        MoaDeleteConfirmDialog(
+            title = "Delete Folder?",
+            message = "Delete ‘$folderName’?\nThe notes inside will stay in All Notes.",
+            busy = isBusy,
+            error = folderDeleteError,
+            onDismiss = { if (!isBusy) showFolderDeleteDialog = false },
+            onConfirm = {
+                if (!isBusy) {
+                    scope.launch {
+                        isBusy = true
+                        folderDeleteError = null
+                        try {
+                            when (dependencies.notes.deleteNoteFolder(folderId)) {
+                                is ApiResult.Success -> {
+                                    showFolderDeleteDialog = false
+                                    onBackClick()
                                 }
+                                is ApiResult.Failure -> folderDeleteError = "Couldn't delete the folder."
                             }
-                        }
+                        } catch (_: Exception) {
+                            folderDeleteError = "Couldn't delete the folder."
+                        } finally { isBusy = false }
                     }
-                ) {
-                    Text("저장", color = MoaBlue)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isBusy,
-                    onClick = { editingNote = null }
-                ) {
-                    Text("취소")
                 }
             }
         )
+    }
+
+    // -----------------------------
+    // User-created note editor (MOA style)
+    // -----------------------------
+    editingNote?.let { note ->
+        LocalNoteActionsDialog(note = note, onDismiss = { editingNote = null })
     }
 
     // -----------------------------
     // 선택한 노트 일괄 삭제 확인
     // -----------------------------
+
+    // -----------------------------
+    // 선택한 노트 삭제 - MOA Style
+    // -----------------------------
     if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                if (!isBusy) showDeleteDialog = false
-            },
-            title = {
-                Text("선택한 노트 삭제")
-            },
-            text = {
-                Text(
-                    "${selectedNoteIds.size}개의 노트를 삭제할까요?\n" +
-                            "삭제한 노트는 복구할 수 없어요."
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !isBusy,
-                    onClick = {
-                        scope.launch {
-                            isBusy = true
+        MoaDeleteConfirmDialog(
+            title = "선택한 노트 삭제",
+            message = "${selectedNoteIds.size}개의 노트를 삭제할까요?\n삭제한 노트는 복구할 수 없어요.",
+            busy = isBusy,
 
-                            // 각 노트의 삭제 결과를 확인
-                            val targets =
-                                selectedNoteIds.intersect(
-                                    visibleEditableNoteIds
-                                )
-
-                            val failedIds =
-                                mutableSetOf<String>()
-
-                            try {
-                                for (noteId in targets) {
-                                    try {
-                                        when (
-                                            dependencies.notes
-                                                .deleteLocalNote(
-                                                    noteId
-                                                )
-                                        ) {
-                                            is ApiResult.Success -> Unit
-
-                                            is ApiResult.Failure -> {
-                                                failedIds.add(noteId)
-                                            }
-                                        }
-                                    } catch (e: Exception) {
-                                        failedIds.add(noteId)
-                                    }
-                                }
-
-                                selectedNoteIds = failedIds
-                                showDeleteDialog = false
-
-                                if (failedIds.isEmpty()) {
-                                    isDeleteMode = false
-                                    errorMessage = null
-                                } else {
-                                    errorMessage =
-                                        "${failedIds.size}개 노트를 " +
-                                                "삭제하지 못했어요."
-                                }
-                            } finally {
-                                isBusy = false
-                            }
-                        }
-                    }
-                ) {
-                    Text(
-                        text = "삭제",
-                        color = MoaRed
-                    )
+            onDismiss = {
+                if (!isBusy) {
+                    showDeleteDialog = false
                 }
             },
-            dismissButton = {
-                TextButton(
-                    enabled = !isBusy,
-                    onClick = {
-                        showDeleteDialog = false
+
+            onConfirm = {
+                if (!isBusy && selectedNoteIds.isNotEmpty()) {
+                    scope.launch {
+                        isBusy = true
+
+                        val targets = selectedNoteIds
+                            .intersect(visibleEditableNoteIds)
+
+                        val failedIds = mutableSetOf<String>()
+
+                        try {
+                            for (noteId in targets) {
+                                try {
+                                    when (
+                                        dependencies.notes
+                                            .deleteLocalNote(noteId)
+                                    ) {
+                                        is ApiResult.Success -> Unit
+
+                                        is ApiResult.Failure -> {
+                                            failedIds.add(noteId)
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    failedIds.add(noteId)
+                                }
+                            }
+
+                            selectedNoteIds = failedIds
+                            showDeleteDialog = false
+
+                            if (failedIds.isEmpty()) {
+                                isDeleteMode = false
+                                errorMessage = null
+                            } else {
+                                errorMessage =
+                                    "${failedIds.size}개 노트를 삭제하지 못했어요."
+                            }
+                        } finally {
+                            isBusy = false
+                        }
                     }
-                ) {
-                    Text("취소")
                 }
             }
         )
     }
+
 }
 
 private fun formatFolderNoteDate(

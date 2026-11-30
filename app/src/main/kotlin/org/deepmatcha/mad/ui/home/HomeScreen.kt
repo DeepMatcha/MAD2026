@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.ui.home
 
+import org.deepmatcha.mad.contract.NoteKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,12 +28,13 @@ import org.deepmatcha.mad.ui.components.TaskUiModel
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.LocalDate
 import java.time.ZoneId
-
+import org.deepmatcha.mad.contract.CalendarItem
 @Composable
 fun HomeScreen(
     userName: String = "Serena",
     onSettingsClick: () -> Unit = {},
-    onTaskClick: (String) -> Unit = {}
+    onTaskClick: (String) -> Unit = {},
+    onLocalNoteClick: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -80,13 +82,55 @@ fun HomeScreen(
         )
     }.collectAsState(initial = emptyList())
 
-    val courseNames = courses.associate {
-        it.id to it.name
-    }
+    // Fetch all assignments and local notes without restricting them to the
+    // selected month. The calendar flow still provides nearby personal events.
+    val assignments by remember(dependencies) {
+        dependencies.school.observeAssignments(includeCompleted = true)
+    }.collectAsState(initial = emptyList())
+    val notes by remember(dependencies) {
+        dependencies.notes.observeNotes()
+    }.collectAsState(initial = emptyList())
+    val localNoteIds = notes.filter { it.kind == NoteKind.LOCAL }.map { it.id }.toSet()
 
-    val homeItems = calendarItems.filter {
-        it.kind != CalendarKind.CLASS && !it.hidden
+    val courseNames = courses.associate { it.id to it.name }
+
+    val allSchoolTasks = assignments.mapNotNull { assignment ->
+        assignment.dueAt?.let { due ->
+            CalendarItem(
+                id = assignment.id,
+                origin = Origin.SCHOOL,
+                kind = CalendarKind.ASSIGNMENT,
+                title = assignment.title,
+                description = assignment.description,
+                startAt = due,
+                endAt = null,
+                courseId = assignment.courseId,
+                assignmentId = assignment.id,
+                classMode = null,
+                location = null,
+                timetableEntryId = null,
+                completed = assignment.completed,
+                hidden = assignment.hidden,
+                source = assignment.source,
+            )
+        }
     }
+    val allLocalNotes = notes.filter { it.kind == NoteKind.LOCAL }
+        .mapNotNull { note ->
+            note.dateAt?.let { due ->
+                CalendarItem(
+                    id = note.id, origin = Origin.USER,
+                    kind = CalendarKind.ASSIGNMENT, title = note.title,
+                    description = note.body, startAt = due, endAt = null,
+                    courseId = note.courseId, assignmentId = null,
+                    classMode = null, location = null, timetableEntryId = null,
+                    completed = note.completed, hidden = note.hidden, source = null,
+                )
+            }
+        }
+    val homeItems = (calendarItems + allSchoolTasks + allLocalNotes)
+        .distinctBy { it.id }
+        .filter { it.kind != CalendarKind.CLASS && !it.hidden }
 
     val markedDates = homeItems.map {
         it.startAt.date
@@ -178,13 +222,13 @@ fun HomeScreen(
             }
         }
 
-        val dates = (0L..2L).map {
-            selectedDate.plusDays(it)
+        // Every future due date, plus any unfinished past-due tasks.
+        val displayedItems = homeItems.filter { item ->
+            item.startAt.date >= selectedDate ||
+                (item.kind == CalendarKind.ASSIGNMENT && item.completed != true)
         }
-
-        val hasAnyTask = dates.any { date ->
-            homeItems.any { it.startAt.date == date }
-        }
+        val dates = displayedItems.map { it.startAt.date }.distinct().sorted()
+        val hasAnyTask = displayedItems.isNotEmpty()
 
         if (!hasAnyTask) {
             item {
@@ -198,7 +242,7 @@ fun HomeScreen(
         }
 
         dates.forEach { date ->
-            val originalItems = homeItems.filter {
+            val originalItems = displayedItems.filter {
                 it.startAt.date == date
             }
 
@@ -221,7 +265,7 @@ fun HomeScreen(
                         canComplete =
                             item.assignmentId != null ||
                                     item.origin == Origin.USER,
-                        canOpen = item.assignmentId != null
+                        canOpen = item.assignmentId != null || item.id in localNoteIds
                     )
                 }
 
@@ -233,8 +277,12 @@ fun HomeScreen(
                         onTaskClick = { itemId ->
                             originalItems
                                 .firstOrNull { it.id == itemId }
-                                ?.assignmentId
-                                ?.let(onTaskClick)
+                                ?.let { item ->
+                                    when {
+                                        item.assignmentId != null -> onTaskClick(item.assignmentId!!)
+                                        item.id in localNoteIds -> onLocalNoteClick(item.id)
+                                    }
+                                }
                         },
                         onToggleCompleted = { itemId, checked ->
                             val original = originalItems.firstOrNull {
@@ -250,6 +298,12 @@ fun HomeScreen(
                                                     original.assignmentId!!,
                                                     checked
                                                 ) is ApiResult.Failure
+                                        }
+
+                                        original.id in localNoteIds -> {
+                                            dependencies.notes.setNoteCompleted(
+                                                original.id, checked
+                                            ) is ApiResult.Failure
                                         }
 
                                         original.origin == Origin.USER -> {

@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.demo
 
+import org.deepmatcha.mad.contract.NoteKind
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -29,11 +30,28 @@ internal class DemoCalendar(
     private val pending = MutableStateFlow(listOf(fixtures.pending))
 
     override fun observeCalendar(range: DateRange, includeCompleted: Boolean?) =
-        combine(events, local.assignments, local.timetableEntries, preferences.observeSettings()) {
-            calendar, assignments, weekly, settings ->
+        combine(
+            events, local.assignments, local.timetableEntries,
+            preferences.observeSettings(), local.observeNotes()
+        ) { calendar, assignments, weekly, settings, notes ->
             val showCompleted = includeCompleted ?: settings.showCompletedItems
             val occurrences = weekly.flatMap { it.occurrences(range) }
-            (calendar + assignments.mapNotNull { it.calendarItem() } + occurrences).filter {
+            val userNotes = notes.filter { it.kind == NoteKind.LOCAL }
+                .mapNotNull { note ->
+                    note.dateAt?.let { due ->
+                        CalendarItem(
+                            id = note.id, origin = Origin.USER,
+                            kind = CalendarKind.ASSIGNMENT,
+                            title = note.title, description = note.body,
+                            startAt = due, endAt = null,
+                            courseId = note.courseId, assignmentId = null,
+                            classMode = null, location = null,
+                            timetableEntryId = null, completed = note.completed,
+                            hidden = note.hidden, source = null,
+                        )
+                    }
+                }
+            (calendar + assignments.mapNotNull { it.calendarItem() } + occurrences + userNotes).filter {
                 it.startAt.date <= range.to && (it.endAt?.date ?: it.startAt.date) >= range.from &&
                     !it.hidden && (showCompleted || it.completed != true)
             }.sortedWith(compareBy<CalendarItem> { it.startAt.date }.thenBy { it.startAt.time })

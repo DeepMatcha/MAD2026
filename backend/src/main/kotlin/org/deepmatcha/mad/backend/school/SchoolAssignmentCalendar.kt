@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.backend.school
 
+import org.deepmatcha.mad.contract.NoteKind
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -31,7 +32,31 @@ internal class SchoolAssignmentCalendar(
             val imported = state.google.cache.flatMap { (calendar, items) ->
                 items.filterNot { it.source?.externalId in exported[calendar].orEmpty() }
             }
-            (state.assignments.values.mapNotNull { it.calendarItem() } + state.planner.events.values + classes + imported).filter {
+            // Project saved local notes with deadlines into the shared calendar flow.
+            // This is a read-only projection: update/delete still uses NotesRepository.
+            val localNotes = state.planner.notes.values
+                .filter { it.kind == NoteKind.LOCAL && it.dateAt != null && !it.hidden }
+                .map { note ->
+                    CalendarItem(
+                        id = note.id,
+                        origin = Origin.USER,
+                        kind = CalendarKind.ASSIGNMENT,
+                        title = note.title,
+                        description = note.body,
+                        startAt = checkNotNull(note.dateAt),
+                        endAt = null,
+                        courseId = note.courseId,
+                        assignmentId = null,
+                        classMode = null,
+                        location = null,
+                        timetableEntryId = null,
+                        completed = note.completed,
+                        hidden = note.hidden,
+                        source = null,
+                    )
+                }
+            (state.assignments.values.mapNotNull { it.calendarItem() } +
+                state.planner.events.values + classes + imported + localNotes).filter {
                 !it.hidden && (showCompleted || it.completed != true) &&
                     it.startAt.date <= range.to && (it.endAt?.date ?: it.startAt.date) >= range.from
             }.sortedWith(compareBy<CalendarItem> { it.startAt.date }.thenBy { it.startAt.time })

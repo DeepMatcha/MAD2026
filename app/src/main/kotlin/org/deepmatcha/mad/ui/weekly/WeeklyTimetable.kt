@@ -112,6 +112,8 @@ internal fun WeeklyTimetable(
     courseOrder: Map<String, Int>,
     recenterRequest: Int,
     onAssignmentClick: (String) -> Unit,
+    onLocalNoteClick: (String) -> Unit,
+    localNoteIds: Set<String>,
     onClassClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -185,6 +187,8 @@ internal fun WeeklyTimetable(
                 now = now,
                 scrollState = scrollState,
                 onAssignmentClick = onAssignmentClick,
+                onLocalNoteClick = onLocalNoteClick,
+                localNoteIds = localNoteIds,
                 onClassClick = onClassClick
             )
 
@@ -213,7 +217,9 @@ internal fun WeeklyTimetable(
         AllDayRow(
             layout = layout,
             courseOrder = courseOrder,
-            onAssignmentClick = onAssignmentClick
+            onAssignmentClick = onAssignmentClick,
+            onLocalNoteClick = onLocalNoteClick,
+            localNoteIds = localNoteIds
         )
     }
 }
@@ -340,6 +346,8 @@ private fun TimeGrid(
     now: LocalTime,
     scrollState: ScrollState,
     onAssignmentClick: (String) -> Unit,
+    onLocalNoteClick: (String) -> Unit,
+    localNoteIds: Set<String>,
     onClassClick: (String) -> Unit
 ) {
     val gridHeight = GridTopPadding +
@@ -453,7 +461,9 @@ private fun TimeGrid(
                             DeadlineBlock(
                                 block = block,
                                 palette = palette,
-                                onClick = onAssignmentClick
+                                onClick = onAssignmentClick,
+                                onLocalNoteClick = onLocalNoteClick,
+                                localNoteIds = localNoteIds
                             )
                         }
                     } else {
@@ -586,7 +596,9 @@ internal fun Modifier.dashedOutline(
 private fun DeadlineBlock(
     block: TimedBlock,
     palette: CoursePalette,
-    onClick: (String) -> Unit
+    onClick: (String) -> Unit,
+    onLocalNoteClick: (String) -> Unit,
+    localNoteIds: Set<String>
 ) {
     val item = block.item
     val narrow = block.columns > 1
@@ -598,8 +610,9 @@ private fun DeadlineBlock(
             .fillMaxSize()
             .alpha(if (completed) 0.45f else 1f)
             .meltingOutline(palette, BlockRadius)
-            .clickable(enabled = item.assignmentId != null) {
-                item.assignmentId?.let(onClick)
+            .clickable(enabled = item.assignmentId != null || item.id in localNoteIds) {
+                if (item.assignmentId != null) onClick(item.assignmentId!!)
+                else if (item.id in localNoteIds) onLocalNoteClick(item.id)
             }
             .padding(
                 start = if (narrow) 3.dp else 5.dp,
@@ -836,7 +849,9 @@ private fun HintPill(
 private fun AllDayRow(
     layout: WeekLayout,
     courseOrder: Map<String, Int>,
-    onAssignmentClick: (String) -> Unit
+    onAssignmentClick: (String) -> Unit,
+    onLocalNoteClick: (String) -> Unit,
+    localNoteIds: Set<String>
 ) {
     Row(
         modifier = Modifier
@@ -892,9 +907,12 @@ private fun AllDayRow(
                             .alpha(if (completed) 0.45f else 1f)
                             .meltingOutline(palette, BlockRadius)
                             .clickable(
-                                enabled = block.item.assignmentId != null
+                                enabled = block.item.assignmentId != null ||
+                                    block.item.id in localNoteIds
                             ) {
-                                block.item.assignmentId?.let(onAssignmentClick)
+                                val item = block.item
+                                if (item.assignmentId != null) onAssignmentClick(item.assignmentId!!)
+                                else if (item.id in localNoteIds) onLocalNoteClick(item.id)
                             }
                             .padding(start = 5.dp, end = 2.dp, bottom = 6.dp),
                         contentAlignment = Alignment.BottomStart

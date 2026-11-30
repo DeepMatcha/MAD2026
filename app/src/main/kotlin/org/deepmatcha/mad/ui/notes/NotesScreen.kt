@@ -1,4 +1,5 @@
 package org.deepmatcha.mad.ui.notes
+import org.deepmatcha.mad.ui.components.MoaDeleteConfirmDialog
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -146,6 +147,8 @@ fun NotesScreen(
     var isDeleting by remember {
         mutableStateOf(false)
     }
+
+    var editingLocalNote by remember { mutableStateOf<NoteItem?>(null) }
 
     // ----------------------------------
     // 새 폴더 생성 상태
@@ -735,6 +738,7 @@ fun NotesScreen(
                                 tasks = listOf(
                                     note.toTaskUiModel().copy(
                                         canComplete = !isDeleteMode,
+                                        canEdit = !isDeleteMode && note.kind == NoteKind.LOCAL,
                                         canOpen = !isDeleteMode ||
                                                 canDelete
                                     )
@@ -750,6 +754,13 @@ fun NotesScreen(
                                 },
                                 onToggleCompleted = { id, checked ->
                                     toggleCompleted(id, checked)
+                                },
+                                onEditClick = { id ->
+                                    if (!isDeleteMode) {
+                                        editingLocalNote = notes.firstOrNull {
+                                            it.id == id && it.kind == NoteKind.LOCAL
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -757,6 +768,10 @@ fun NotesScreen(
                 }
             }
         }
+    }
+
+    editingLocalNote?.let { note ->
+        LocalNoteActionsDialog(note = note, onDismiss = { editingLocalNote = null })
     }
 
     // ==================================
@@ -972,144 +987,56 @@ fun NotesScreen(
 
 
     // ==================================
-    // 삭제 확인 팝업
+    // MOA-style delete confirmation
     // ==================================
     if (showDeleteDialog) {
-
-        val deletingFolders =
-            selectedTab == NotesTab.COURSES
-
-        val selectionCount =
-            if (deletingFolders) {
-                selectedFolderIds.size
+        val deletingFolders = selectedTab == NotesTab.COURSES
+        val selectedCount = if (deletingFolders) selectedFolderIds.size else selectedNoteIds.size
+        MoaDeleteConfirmDialog(
+            title = if (deletingFolders) "Delete Folders?" else "Delete Notes?",
+            message = if (deletingFolders) {
+                "Delete $selectedCount selected folder(s)?\nNotes inside will remain in All Notes."
             } else {
-                selectedNoteIds.size
-            }
-
-        AlertDialog(
-            onDismissRequest = {
-                if (!isDeleting) {
-                    showDeleteDialog = false
-                }
+                "Delete $selectedCount selected note(s)?\nThis action cannot be undone."
             },
-            title = {
-                Text(
-                    if (deletingFolders) {
-                        "선택한 폴더 삭제"
-                    } else {
-                        "선택한 노트 삭제"
-                    }
-                )
-            },
-            text = {
-                Text(
-                    if (deletingFolders) {
-                        "${selectionCount}개의 폴더를 삭제할까요?\n" +
-                                "폴더 안의 노트는 삭제되지 않고 " +
-                                "All Notes에 남습니다."
-                    } else {
-                        "${selectionCount}개의 노트를 삭제할까요?\n" +
-                                "삭제한 노트는 복구할 수 없어요."
-                    }
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !isDeleting &&
-                            selectionCount > 0,
-                    onClick = {
-                        scope.launch {
-                            isDeleting = true
-
-                            val failedIds =
-                                mutableSetOf<String>()
-
-                            try {
-
-                                if (deletingFolders) {
-
-                                    val targets =
-                                        selectedFolderIds.intersect(
-                                            deletableFolderIds
-                                        )
-
-                                    for (id in targets) {
-                                        try {
-                                            when (
-                                                dependencies.notes
-                                                    .deleteNoteFolder(id)
-                                            ) {
-                                                is ApiResult.Success -> Unit
-
-                                                is ApiResult.Failure -> {
-                                                    failedIds.add(id)
-                                                }
-                                            }
-                                        } catch (e: Exception) {
+            busy = isDeleting,
+            onDismiss = { if (!isDeleting) showDeleteDialog = false },
+            onConfirm = {
+                if (selectedCount > 0 && !isDeleting) {
+                    scope.launch {
+                        isDeleting = true
+                        val failedIds = mutableSetOf<String>()
+                        try {
+                            if (deletingFolders) {
+                                val targets = selectedFolderIds.intersect(deletableFolderIds)
+                                for (id in targets) {
+                                    try {
+                                        if (dependencies.notes.deleteNoteFolder(id) is ApiResult.Failure) {
                                             failedIds.add(id)
                                         }
-                                    }
-
-                                    selectedFolderIds = failedIds
-
-                                } else {
-
-                                    val targets =
-                                        selectedNoteIds.intersect(
-                                            visibleDeletableNoteIds
-                                        )
-
-                                    for (id in targets) {
-                                        try {
-                                            when (
-                                                dependencies.notes
-                                                    .deleteLocalNote(id)
-                                            ) {
-                                                is ApiResult.Success -> Unit
-
-                                                is ApiResult.Failure -> {
-                                                    failedIds.add(id)
-                                                }
-                                            }
-                                        } catch (e: Exception) {
+                                    } catch (_: Exception) { failedIds.add(id) }
+                                }
+                                selectedFolderIds = failedIds
+                            } else {
+                                val targets = selectedNoteIds.intersect(visibleDeletableNoteIds)
+                                for (id in targets) {
+                                    try {
+                                        if (dependencies.notes.deleteLocalNote(id) is ApiResult.Failure) {
                                             failedIds.add(id)
                                         }
-                                    }
-
-                                    selectedNoteIds = failedIds
+                                    } catch (_: Exception) { failedIds.add(id) }
                                 }
-
-                                showDeleteDialog = false
-
-                                if (failedIds.isEmpty()) {
-                                    isDeleteMode = false
-                                    errorMessage = null
-                                } else {
-                                    errorMessage =
-                                        "${failedIds.size}개 항목을 " +
-                                                "삭제하지 못했어요."
-                                }
-
-                            } finally {
-                                isDeleting = false
+                                selectedNoteIds = failedIds
                             }
-                        }
+                            showDeleteDialog = false
+                            if (failedIds.isEmpty()) {
+                                isDeleteMode = false
+                                errorMessage = null
+                            } else {
+                                errorMessage = "Couldn't delete ${failedIds.size} item(s)."
+                            }
+                        } finally { isDeleting = false }
                     }
-                ) {
-                    Text(
-                        text = "삭제",
-                        color = MoaRed
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isDeleting,
-                    onClick = {
-                        showDeleteDialog = false
-                    }
-                ) {
-                    Text("취소")
                 }
             }
         )
