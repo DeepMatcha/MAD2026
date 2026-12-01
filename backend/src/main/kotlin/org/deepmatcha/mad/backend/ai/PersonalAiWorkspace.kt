@@ -66,6 +66,15 @@ class PersonalAiWorkspace(context: Context) {
     suspend fun researchSchool(goal: String, school: SchoolRepository): ApiResult<SchoolResearchResult> =
         withConfig { runSchoolResearch(client, it, goal, school) }
 
+    /** Compare documents from this school account and PDFs explicitly selected for this request. */
+    suspend fun compareSchoolSchedules(
+        goal: String,
+        school: SchoolRepository?,
+        extraDocuments: List<ComparisonPdf> = emptyList(),
+    ): ApiResult<SchoolResearchResult> = withConfig {
+        runSchoolScheduleComparison(client, it, goal, school, extraDocuments)
+    }
+
     private suspend fun <T> withConfig(action: suspend (PersonalServerConfig) -> ApiResult<T>): ApiResult<T> =
         withContext(Dispatchers.IO) {
             val config = try {

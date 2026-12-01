@@ -1,6 +1,5 @@
 package org.deepmatcha.mad
 
-import org.deepmatcha.mad.backend.ai.visibleSchoolText
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -14,6 +13,7 @@ import android.widget.CheckBox
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -27,6 +27,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.deepmatcha.mad.contract.ApiResult
+import org.deepmatcha.mad.contract.ResourceKind
+import org.deepmatcha.mad.contract.SchoolDocumentRef
 import org.deepmatcha.mad.contract.MadDependencies
 import org.deepmatcha.mad.ondevice.litert.GemmaModel
 import org.deepmatcha.mad.ondevice.litert.GemmaModelState
@@ -39,6 +42,13 @@ class SummaryActivity : ComponentActivity() {
     private var picker: AlertDialog? = null
     private var observedAccount: MadDependencies? = null
     private val mad get() = application as MadApplication
+
+    private val openPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.openPdf(uri)
+    }
+    private val comparePdfs = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        model.addComparisonFiles(uris)
+    }
 
     private lateinit var source: EditText
     private lateinit var serverUrl: EditText
@@ -84,18 +94,32 @@ class SummaryActivity : ComponentActivity() {
                 AiMode.DEVICE -> R.id.mode_device
                 AiMode.SERVER -> R.id.mode_server
                 AiMode.SCHOOL -> R.id.mode_school
+                AiMode.COMPARE -> R.id.mode_compare
                 AiMode.CRAWL -> R.id.mode_crawl
             })
             setOnCheckedChangeListener { _, id ->
                 model.switchMode(when (id) {
                     R.id.mode_server -> AiMode.SERVER
                     R.id.mode_school -> AiMode.SCHOOL
+                    R.id.mode_compare -> AiMode.COMPARE
                     R.id.mode_crawl -> AiMode.CRAWL
                     else -> AiMode.DEVICE
                 })
                 renderCurrent()
             }
         }
+        findViewById<RadioGroup>(R.id.model_choices).apply {
+            check(if (model.modelChoice == GemmaModel.E2B) R.id.choice_e2b else R.id.choice_e4b)
+            setOnCheckedChangeListener { _, id ->
+                model.modelChoice = if (id == R.id.choice_e2b) GemmaModel.E2B else GemmaModel.E4B
+                renderCurrent()
+            }
+        }
+        findViewById<Button>(R.id.pick_pdf).setOnClickListener { openPdf.launch(arrayOf("application/pdf")) }
+        findViewById<Button>(R.id.add_compare_files).setOnClickListener { comparePdfs.launch(arrayOf("application/pdf")) }
+        findViewById<Button>(R.id.clear_compare_files).setOnClickListener { model.clearComparisonFiles(); renderCurrent() }
+        findViewById<Button>(R.id.clear_document).setOnClickListener { model.clearDocument(); renderCurrent() }
+        findViewById<Button>(R.id.extract_schedule).setOnClickListener { model.extractSchedules() }
         findViewById<Button>(R.id.use_model).setOnClickListener { model.selectModel() }
         findViewById<Button>(R.id.cancel_download).setOnClickListener { model.cancelDownload() }
         findViewById<Button>(R.id.cancel_generation).setOnClickListener { model.cancelRequest() }
@@ -103,7 +127,7 @@ class SummaryActivity : ComponentActivity() {
             when (model.mode) {
                 AiMode.DEVICE -> model.summarize()
                 AiMode.SERVER -> model.summarizeOnServer()
-                AiMode.SCHOOL -> model.researchSchool()
+                AiMode.SCHOOL, AiMode.COMPARE -> model.researchSchool()
                 AiMode.CRAWL -> model.crawl()
             }
         }
@@ -113,6 +137,7 @@ class SummaryActivity : ComponentActivity() {
         }
         findViewById<Button>(R.id.test_server).setOnClickListener { model.testServer() }
         findViewById<Button>(R.id.pick_source).setOnClickListener { pickResource() }
+        findViewById<Button>(R.id.scan_course).setOnClickListener { pickResource(batch = true) }
         intent.getStringExtra(ASSIGNMENT_ID)?.let { id ->
             scope.launch {
                 model.seedAssignment(id)
@@ -126,10 +151,11 @@ class SummaryActivity : ComponentActivity() {
         observing = scope.launch {
             launch {
                 mad.accountSession.state.combine(mad.inDemo) { _, _ -> mad.activeDependencies }.collect { account ->
-                    if (observedAccount != null && observedAccount !== account) {
+                    val lostOwner = model.accountChanged(account)
+                    if (lostOwner || (observedAccount != null && observedAccount !== account)) {
                         picker?.dismiss()
                         picking?.cancel()
-                        model.forgetSchoolData()
+                        if (!lostOwner) model.forgetSchoolData()
                         source.text.clear()
                         findViewById<EditText>(R.id.crawl_goal).text.clear()
                     }
@@ -165,9 +191,10 @@ class SummaryActivity : ComponentActivity() {
         val onDevice = model.mode == AiMode.DEVICE
         val web = model.mode == AiMode.CRAWL
         val school = model.mode == AiMode.SCHOOL
-        val searching = web || school
-        val e4b = GemmaModel.E4B
-        val installed = e4b in models.installed
+        val comparing = model.mode == AiMode.COMPARE
+        val searching = web || school || comparing
+        val choice = model.modelChoice
+        val installed = choice in models.installed
         val server = model.serverSettings
         val serverSaved = server != null && serverUrl.text.toString().trim() == server.baseUrl &&
             serverModel.text.toString().trim() == server.modelId.orEmpty() &&
@@ -178,31 +205,33 @@ class SummaryActivity : ComponentActivity() {
         findViewById<View>(R.id.crawl_input).isVisible = searching
         findViewById<View>(R.id.crawl_url).isVisible = web
         findViewById<TextView>(R.id.search_notice).setText(when {
+            comparing -> R.string.compare_notice
             !school -> R.string.crawl_notice
             mad.activeDependencies == null -> R.string.school_connection_required
             else -> R.string.school_research_notice
         })
-        for (id in listOf(R.id.mode_device, R.id.mode_server, R.id.mode_school, R.id.mode_crawl, R.id.server_url,
-            R.id.server_model, R.id.remove_server_key, R.id.crawl_url, R.id.crawl_goal)
+        for (id in listOf(R.id.mode_device, R.id.mode_server, R.id.mode_school, R.id.mode_compare, R.id.mode_crawl, R.id.server_url,
+            R.id.server_model, R.id.remove_server_key, R.id.crawl_url, R.id.crawl_goal, R.id.choice_e2b, R.id.choice_e4b,
+            R.id.pick_pdf, R.id.clear_document, R.id.add_compare_files, R.id.clear_compare_files)
         ) {
             findViewById<View>(id).isEnabled = !busy
         }
         serverKey.isEnabled = !busy && !removeKey.isChecked
         findViewById<Button>(R.id.save_server).isEnabled = !busy && serverUrl.text.isNotBlank() && !serverSaved
         findViewById<Button>(R.id.test_server).isEnabled = !busy && serverSaved
-        val size = getString(R.string.model_option, e4b.label, Formatter.formatFileSize(this, e4b.sizeBytes))
+        val size = getString(R.string.model_option, choice.label, Formatter.formatFileSize(this, choice.sizeBytes))
         findViewById<TextView>(R.id.model_size).text =
             if (installed) getString(R.string.model_installed, size) else size
         findViewById<Button>(R.id.use_model).apply {
-            isEnabled = !busy && e4b != models.selected
-            setText(if (installed) R.string.select_installed else R.string.download_model)
+            isEnabled = !busy && choice != models.selected
+            text = if (installed) getString(R.string.select_installed) else getString(R.string.download_model, choice.name)
         }
         val transfer = models.download
         findViewById<TextView>(R.id.model_status).text = when {
-            transfer != null && transfer.bytes >= transfer.model.sizeBytes -> getString(R.string.download_verify, e4b.label)
-            transfer != null -> getString(R.string.download_status, e4b.label,
-                Formatter.formatFileSize(this, transfer.bytes), Formatter.formatFileSize(this, e4b.sizeBytes))
-            models.selected == e4b -> getString(R.string.selected_model, e4b.label)
+            transfer != null && transfer.bytes >= transfer.model.sizeBytes -> getString(R.string.download_verify, transfer.model.label)
+            transfer != null -> getString(R.string.download_status, transfer.model.label,
+                Formatter.formatFileSize(this, transfer.bytes), Formatter.formatFileSize(this, choice.sizeBytes))
+            models.selected != null -> getString(R.string.selected_model, models.selected?.label)
             else -> getString(R.string.no_model)
         }
         findViewById<ProgressBar>(R.id.download_progress).apply {
@@ -213,13 +242,40 @@ class SummaryActivity : ComponentActivity() {
         findViewById<Button>(R.id.cancel_download).isVisible = ui.downloading
         findViewById<Button>(R.id.cancel_generation).isVisible = ui.cancellable
         source.isEnabled = !busy
+        source.isVisible = !model.hasDocument
+        findViewById<TextView>(R.id.document_preview).apply {
+            isVisible = model.hasDocument
+            if (model.hasDocument) text = model.documentTitle + "\n" + model.documentPreview
+        }
+        findViewById<View>(R.id.clear_document).isVisible = model.hasDocument
+        findViewById<View>(R.id.compare_files).isVisible = comparing
+        val names = model.comparisonTitles
+        findViewById<TextView>(R.id.compare_file_names).apply {
+            isVisible = names.isNotEmpty()
+            text = names.joinToString("\n")
+        }
+        findViewById<View>(R.id.clear_compare_files).isVisible = names.isNotEmpty()
+        findViewById<Button>(R.id.extract_schedule).apply {
+            isVisible = onDevice
+            isEnabled = !busy && choice == models.selected && model.hasInput
+        }
+        findViewById<Button>(R.id.scan_course).apply {
+            isVisible = onDevice
+            isEnabled = !busy && choice == models.selected && mad.activeDependencies != null
+        }
+        findViewById<EditText>(R.id.crawl_goal).setHint(if (comparing) R.string.compare_goal else R.string.crawl_goal)
         findViewById<Button>(R.id.pick_source).isEnabled = !busy && mad.activeDependencies != null
         findViewById<Button>(R.id.summarize).apply {
-            setText(if (searching) R.string.start_crawl else R.string.summarize)
+            setText(when {
+                comparing -> R.string.compare_run
+                searching -> R.string.start_crawl
+                else -> R.string.summarize
+            })
             isEnabled = !busy && when (model.mode) {
-                AiMode.DEVICE -> models.selected == e4b && model.draft.isNotBlank()
-                AiMode.SERVER -> serverSaved && model.draft.isNotBlank()
+                AiMode.DEVICE -> models.selected == choice && model.hasInput
+                AiMode.SERVER -> serverSaved && model.hasInput
                 AiMode.SCHOOL -> serverSaved && mad.activeDependencies != null && model.crawlGoal.isNotBlank()
+                AiMode.COMPARE -> serverSaved && (mad.activeDependencies != null || names.size >= 2)
                 AiMode.CRAWL -> serverSaved && model.crawlUrl.isNotBlank() && model.crawlGoal.isNotBlank()
             }
         }
@@ -227,26 +283,53 @@ class SummaryActivity : ComponentActivity() {
         findViewById<TextView>(R.id.answer).text = ui.answer
     }
 
-    private fun pickResource() {
+    private fun pickResource(batch: Boolean = false) {
         if (picking?.isActive == true) return
         picking = scope.launch {
             try {
                 val account = mad.awaitActiveDependencies() ?: return@launch
                 val school = account.school
-                val entries = school.observeCourses().first().flatMap { course ->
-                    school.observeResources(course.id).first().mapNotNull { resource ->
-                        val body = resource.contentText?.let(::visibleSchoolText)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                        "${course.name} · ${resource.title}" to "${resource.title}\n\n$body"
+                val entries = mutableListOf<Pair<String, SchoolDocumentRef>>()
+                var incomplete = false
+                for (course in school.observeCourses().first()) {
+                    when (val result = school.listDocuments(course.id)) {
+                        is ApiResult.Failure -> incomplete = true
+                        is ApiResult.Success -> entries.addAll(result.data.map { doc -> course.name to doc })
                     }
                 }
+                entries.sortWith(compareByDescending<Pair<String, SchoolDocumentRef>> { it.second.kind == ResourceKind.FILE }
+                    .thenByDescending { it.second.textLength }
+                    .thenBy { it.second.title })
                 if (account !== mad.activeDependencies) return@launch
+                if (incomplete) Toast.makeText(this@SummaryActivity, R.string.partial_documents, Toast.LENGTH_LONG).show()
                 if (entries.isEmpty()) {
-                    Toast.makeText(this@SummaryActivity, R.string.no_resources, Toast.LENGTH_SHORT).show()
+                    if (!incomplete) Toast.makeText(this@SummaryActivity, R.string.no_resources, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                if (batch) {
+                    val courses = entries.groupBy { it.second.courseId }.values.toList()
+                    picker = AlertDialog.Builder(this@SummaryActivity)
+                        .setTitle(R.string.scan_course)
+                        .setItems(courses.map { it.first().first }.toTypedArray()) { _, which ->
+                            val group = courses[which]
+                            if (account === mad.activeDependencies) {
+                                selectDocuments(account, group.first().first, group.map { it.second })
+                            }
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
                     return@launch
                 }
                 picker = AlertDialog.Builder(this@SummaryActivity)
                     .setTitle(R.string.pick_source)
-                    .setItems(entries.map { it.first }.toTypedArray()) { _, which -> source.setText(entries[which].second) }
+                    .setItems(entries.map { (course, doc) ->
+                        course + " · " + documentLabel(doc)
+                    }.toTypedArray()) { _, which ->
+                        if (account === mad.activeDependencies) {
+                            val (course, doc) = entries[which]
+                            model.openSchoolDocument(account, doc, course)
+                        }
+                    }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
             } catch (cancelled: CancellationException) {
@@ -255,6 +338,33 @@ class SummaryActivity : ComponentActivity() {
                 Toast.makeText(this@SummaryActivity, R.string.resources_failed, Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    private fun documentLabel(doc: SchoolDocumentRef): String = when (doc.kind) {
+        ResourceKind.FILE -> "PDF · " + doc.title
+        else -> getString(R.string.document_with_length, doc.title, doc.textLength)
+    }
+
+    private fun selectDocuments(account: MadDependencies, course: String, documents: List<SchoolDocumentRef>) {
+        val selected = BooleanArray(documents.size) { i ->
+            documents[i].kind == ResourceKind.FILE || documents[i].textLength >= 400
+        }
+        val labels = documents.map(::documentLabel)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(course)
+            .setMultiChoiceItems(labels.toTypedArray(), selected) { dialog, index, checked ->
+                selected[index] = checked
+                (dialog as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = selected.any { it }
+            }
+            .setPositiveButton(R.string.scan_selected) { _, _ ->
+                if (account === mad.activeDependencies) {
+                    model.scanCourseDocuments(account, documents.filterIndexed { index, _ -> selected[index] })
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = selected.any { it }
+        picker = dialog
     }
 
     override fun onStop() {

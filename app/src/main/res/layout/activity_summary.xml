@@ -13,11 +13,20 @@
                 android:layout_height="wrap_content" android:text="@string/mode_server" />
             <RadioButton android:id="@+id/mode_school" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="@string/mode_school" />
+            <RadioButton android:id="@+id/mode_compare" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/mode_compare" />
             <RadioButton android:id="@+id/mode_crawl" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="@string/mode_crawl" />
         </RadioGroup>
         <LinearLayout android:id="@+id/device_config" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical">
+            <RadioGroup android:id="@+id/model_choices" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:saveEnabled="false">
+                <RadioButton android:id="@+id/choice_e2b" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:saveEnabled="false" android:text="@string/e2b" />
+                <RadioButton android:id="@+id/choice_e4b" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:saveEnabled="false" android:text="@string/e4b" />
+            </RadioGroup>
             <TextView android:id="@+id/model_size" android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
             <Button android:id="@+id/use_model" android:layout_width="wrap_content" android:layout_height="wrap_content" />
@@ -57,6 +66,12 @@
                 android:layout_marginTop="20dp" android:labelFor="@id/source_text" android:text="@string/source_label"/>
             <Button android:id="@+id/pick_source" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="@string/pick_source" />
+            <Button android:id="@+id/pick_pdf" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/pick_pdf" />
+            <TextView android:id="@+id/document_preview" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="5" android:ellipsize="end" android:saveEnabled="false" />
+            <Button android:id="@+id/clear_document" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/clear_document" />
             <EditText android:id="@+id/source_text" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:minLines="4" android:gravity="top|start" android:inputType="textMultiLine" android:saveEnabled="false"
                 android:hint="@string/source_hint" />
@@ -65,6 +80,15 @@
             android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
             <TextView android:id="@+id/search_notice" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/crawl_notice" />
+            <LinearLayout android:id="@+id/compare_files" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:visibility="gone">
+            <Button android:id="@+id/add_compare_files" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/add_compare_files" />
+                <TextView android:id="@+id/compare_file_names" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:saveEnabled="false" android:textIsSelectable="true" />
+            <Button android:id="@+id/clear_compare_files" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/clear_compare_files" />
+            </LinearLayout>
             <EditText android:id="@+id/crawl_url" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:inputType="textUri" android:singleLine="true"
                 android:saveEnabled="false" android:maxLength="2048" android:hint="@string/crawl_url" />
@@ -72,6 +96,10 @@
                 android:layout_height="wrap_content" android:inputType="textMultiLine" android:minLines="2"
                 android:saveEnabled="false" android:maxLength="2000" android:hint="@string/crawl_goal" />
         </LinearLayout>
+        <Button android:id="@+id/extract_schedule" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/extract_schedule" />
+        <Button android:id="@+id/scan_course" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/scan_course" />
         <Button android:id="@+id/summarize" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="@string/summarize" />
         <Button android:id="@+id/cancel_generation" android:layout_width="wrap_content"

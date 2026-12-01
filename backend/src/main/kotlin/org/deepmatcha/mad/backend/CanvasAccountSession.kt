@@ -213,15 +213,16 @@ class CanvasAccountSession internal constructor(
         val completed = backend.sync.observeSyncJob(job).first {
             it.state != JobStatus.QUEUED && it.state != JobStatus.RUNNING
         }
-        var error = completed.errorCode
+        // The profile was verified for this session. CAU also uses 401 for individual course permissions.
+        val courseError = { code: ApiErrorCode -> if (code == ApiErrorCode.UNAUTHENTICATED) ApiErrorCode.FORBIDDEN else code }
+        var error = completed.errorCode?.let(courseError)
         for (course in courses) {
-            if (error == ApiErrorCode.UNAUTHENTICATED) break
             val notices = backend.refreshNotices(course.id)
-            if (notices is ApiResult.Failure && (error == null || notices.code == ApiErrorCode.UNAUTHENTICATED)) {
-                error = notices.code
-            }
+            if (notices is ApiResult.Failure && error == null) error = courseError(notices.code)
+            val documents = backend.refreshDocuments(course.id)
+            if (documents is ApiResult.Failure && error == null) error = courseError(documents.code)
         }
-        return if (error == null) ApiResult.Success(Unit) else ApiResult.Failure(error, error != ApiErrorCode.UNAUTHENTICATED)
+        return if (error == null) ApiResult.Success(Unit) else ApiResult.Failure(error, error != ApiErrorCode.FORBIDDEN)
     }
 
     private fun failure(code: ApiErrorCode, retryable: Boolean = false): ApiResult.Failure {

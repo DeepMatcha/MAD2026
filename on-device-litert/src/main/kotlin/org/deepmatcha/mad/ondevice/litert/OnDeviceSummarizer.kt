@@ -6,15 +6,28 @@ import kotlinx.coroutines.withContext
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 
-/** Summarizes the supplied material locally with the verified Gemma 4 E4B model. */
+/** Summarizes the supplied material locally with the selected, verified Gemma model. */
 class OnDeviceSummarizer(context: Context) {
     private val app = context.applicationContext
 
     suspend fun summarize(text: String): ApiResult<String> = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext ApiResult.Failure(ApiErrorCode.INVALID_ARGUMENT, false)
-        val file = GemmaModelStore.get(app).selectedFile(GemmaModel.E4B)
+        val engine = selectedEngine()
             ?: return@withContext ApiResult.Failure(ApiErrorCode.NOT_FOUND, false, "on_device_model_file")
-        LiteRtTextEngine(file.nameWithoutExtension, file, app.cacheDir).summarize(text)
+        engine.summarize(text)
+    }
+    suspend fun extractSchedules(title: String, sections: List<Pair<String, String>>): ApiResult<List<ScheduleEvidence>> =
+        withContext(Dispatchers.IO) {
+            if (sections.none { it.second.isNotBlank() }) {
+                return@withContext ApiResult.Failure(ApiErrorCode.INVALID_ARGUMENT, false, "schedule_empty_document")
+            }
+            val engine = selectedEngine()
+                ?: return@withContext ApiResult.Failure(ApiErrorCode.NOT_FOUND, false, "on_device_model_file")
+            engine.extractSchedules(title, sections)
+        }
+
+    private fun selectedEngine() = GemmaModelStore.get(app).selectedFile()?.let { file ->
+        LiteRtTextEngine(file.nameWithoutExtension, file, app.cacheDir)
     }
 }
 

@@ -9,9 +9,15 @@ internal data class PlannerState(
     val localFolders: Map<String, NoteFolder> = emptyMap(),
     val folderNames: Map<String, String> = emptyMap(),
     val notices: Map<String, Resource> = emptyMap(),
+    val pdfIndexes: Map<String, CoursePdfIndex> = emptyMap(),
     val completedNotices: Set<String> = emptySet(),
     val hiddenNotices: Set<String> = emptySet(),
     val events: Map<String, CalendarItem> = emptyMap(),
+)
+
+internal data class CoursePdfIndex(
+    val listed: Map<String, String> = emptyMap(),
+    val linked: Map<String, String> = emptyMap(),
 )
 
 internal fun newId(): String = UUID.randomUUID().toString()

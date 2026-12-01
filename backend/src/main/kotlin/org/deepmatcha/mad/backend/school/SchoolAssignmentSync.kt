@@ -38,6 +38,7 @@ internal data class SchoolAssignmentRecord(
     val availableAt: KstMoment?,
     val dueAt: KstMoment?,
     val schoolCompleted: Boolean,
+    val attachments: List<org.deepmatcha.mad.contract.SchoolFileLink>? = null,
 )
 
 internal interface SchoolAssignmentSyncStore {

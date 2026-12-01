@@ -19,5 +19,6 @@ android {
 dependencies {
     api(libs.androidx.activity)
     api(libs.kotlinx.coroutines.core)
+    implementation("org.jsoup:jsoup:1.18.3")
     testImplementation(libs.junit)
 }

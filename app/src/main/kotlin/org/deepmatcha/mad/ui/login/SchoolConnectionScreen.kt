@@ -40,6 +40,8 @@ import androidx.core.widget.doAfterTextChanged
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.BuildConfig
+import androidx.compose.ui.res.stringResource
+import org.deepmatcha.mad.R
 import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.backend.CanvasAccountState
 import org.deepmatcha.mad.contract.ApiErrorCode
@@ -161,7 +163,7 @@ internal fun SchoolConnectionScreen(
         }
         if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         (feedback ?: account.error?.let(::connectionError))?.let { Text(it) }
-        OutlinedButton(onClick = onOpenAi) { Text("자료 요약 · 에이전트") }
+        OutlinedButton(onClick = onOpenAi) { Text(stringResource(R.string.summary_title)) }
         if (!inDemo && !connected) {
             TextButton(onClick = onDemoLogin, enabled = !busy) { Text("예시 데이터로 데모 로그인") }
         }

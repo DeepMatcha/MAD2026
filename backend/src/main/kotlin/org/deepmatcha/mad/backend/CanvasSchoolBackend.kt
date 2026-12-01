@@ -11,7 +11,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.deepmatcha.mad.backend.notifications.PlannerAlarmReceiver
 import org.deepmatcha.mad.backend.ai.OnDeviceTextEngine
+import org.deepmatcha.mad.backend.school.LocalSchoolRepository
 import org.deepmatcha.mad.backend.school.SchoolStore
+import org.deepmatcha.mad.backend.school.canvas.CanvasDocuments
 import org.deepmatcha.mad.backend.school.isCurrentCourse
 import org.deepmatcha.mad.backend.school.canvas.CanvasClient
 import org.deepmatcha.mad.backend.school.canvas.CanvasSchoolSource
@@ -26,7 +28,12 @@ class CanvasSchoolBackend private constructor(
     private val store: SchoolStore,
     private val source: CanvasSchoolSource,
     private val backend: SchoolBackend,
+    private val documents: CanvasDocuments,
 ) : MadDependencies by backend {
+
+    internal suspend fun refreshDocuments(courseId: String): ApiResult<Unit> =
+        rosterRefresh.withLock { documents.refresh(courseId) }
+
     internal fun dismissNotifications(context: Context) = PlannerAlarmReceiver.reconcile(context, store.namespace, emptyList())
 
     suspend fun refreshGoogleEvents(range: DateRange) = backend.refreshGoogleEvents(range)
@@ -97,8 +104,9 @@ class CanvasSchoolBackend private constructor(
         ): CanvasSchoolBackend = withContext(Dispatchers.IO) {
             val store = SchoolStore(file)
             val source = CanvasSchoolSource(client)
-            val backend = SchoolBackend.open(store, source, scope, Clock.systemUTC(), device, context, schedule = {})
-            CanvasSchoolBackend(store, source, backend)
+            val documents = CanvasDocuments(LocalSchoolRepository(store), store, client, context)
+            val backend = SchoolBackend.open(store, source, scope, Clock.systemUTC(), device, context, documents, schedule = {})
+            CanvasSchoolBackend(store, source, backend, documents)
         }
     }
 }

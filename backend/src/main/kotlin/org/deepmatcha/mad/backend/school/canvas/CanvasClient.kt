@@ -61,6 +61,28 @@ internal class CanvasClient(
         return ApiResult.Success(rows)
     }
 
+    suspend fun fileMetadata(id: String): ApiResult<JsonObject> {
+        if (!fileNumber.matches(id)) return parseFailure()
+        val supplied = when (val result = bearer()) {
+            is ApiResult.Failure -> return result
+            is ApiResult.Success -> result.data
+        }
+        return when (val response = request(CANVAS_ORIGIN.resolve("/api/v1/files/$id"), supplied)) {
+            is ApiResult.Failure -> response
+            is ApiResult.Success -> (parse(response.data.body) as? JsonObject)?.takeIf { it.fileField("id") == id }
+                ?.let { ApiResult.Success(it) } ?: parseFailure()
+        }
+    }
+
+    suspend fun readPdf(context: android.content.Context, course: String, id: String, metadata: JsonObject):
+        ApiResult<List<org.deepmatcha.mad.contract.DocumentSection>> {
+        val supplied = when (val result = bearer()) {
+            is ApiResult.Failure -> return result
+            is ApiResult.Success -> result.data
+        }
+        return downloadCanvasPdf(context, course, id, metadata, supplied)
+    }
+
     /** Identifies the owner of this credential without retaining any profile fields. */
     suspend fun accountId(): ApiResult<String> {
         val supplied = when (val result = bearer()) {

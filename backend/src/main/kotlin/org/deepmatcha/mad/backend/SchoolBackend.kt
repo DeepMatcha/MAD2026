@@ -81,9 +81,9 @@ class SchoolBackend private constructor(
             clock: Clock,
             device: OnDeviceTextEngine? = null,
             context: Context? = null,
+            school: SchoolRepository = LocalSchoolRepository(store),
             schedule: suspend (Int) -> Unit,
         ): SchoolBackend {
-            val school = LocalSchoolRepository(store)
             val google = GoogleCalendarService(store, context)
             if (context != null) {
                 google.processPending(scope)

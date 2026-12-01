@@ -90,6 +90,7 @@ internal class LocalSchoolRepository(private val store: SchoolStore) : SchoolRep
         contentText = remote.description,
         source = SourceRef(Provider.SCHOOL, remote.externalId, remote.url, remote.remoteUpdatedAt),
         fileInfo = null,
+        attachments = remote.attachments,
     )
 
     private fun SchoolState.effectiveCourse(course: Course) = course.copy(syncEnabled = isCourseSyncEnabled(course))

@@ -27,7 +27,12 @@ internal class DynamicCrawlAgent(
     private val client: PersonalServerClient,
     private val reader: DynamicPageReader,
 ) {
-    suspend fun run(config: PersonalServerConfig, start: String, goal: String): ApiResult<CrawlResult> {
+    suspend fun run(
+        config: PersonalServerConfig,
+        start: String,
+        goal: String,
+        reviewAnswer: ((CrawlResult) -> String?)? = null,
+    ): ApiResult<CrawlResult> {
         val initialUrl = crawlUrl(start)
         if (initialUrl == null || goal.isBlank() || goal.length > 2_000) {
             return failure(ApiErrorCode.INVALID_ARGUMENT, "invalid_crawl_target")
@@ -50,6 +55,7 @@ internal class DynamicCrawlAgent(
             """.trimIndent()))
             add(chatMessage("user", "Goal: $goal\nStarting page observation:\n$initial"))
         }
+        var requestedCorrection = false
         repeat(MAX_TURNS) {
             val choice = when (val response = client.chat(config, model, messages, tools)) {
                 is ApiResult.Success -> response.data
@@ -63,7 +69,13 @@ internal class DynamicCrawlAgent(
             if (calls == null || calls is JsonArray && calls.isEmpty) {
                 if (choice.string("finish_reason") in setOf("tool_calls", "function_call")) return malformed()
                 val answer = reply.string("content")?.takeUnless(String::isBlank) ?: return malformed()
-                return ApiResult.Success(CrawlResult(answer, crawl.visitedUrls))
+                val result = CrawlResult(answer, crawl.visitedUrls)
+                val correction = reviewAnswer?.invoke(result) ?: return ApiResult.Success(result)
+                if (requestedCorrection) return failure(ApiErrorCode.SOURCE_UNAVAILABLE, "crawl_unverified_answer")
+                requestedCorrection = true
+                messages.add(chatMessage("assistant", answer.take(4_000)))
+                messages.add(chatMessage("user", correction))
+                return@repeat
             }
             if (calls !is JsonArray || calls.size() > MAX_CALLS_PER_TURN) return malformed()
             val requests = calls.map { parseCall(it) ?: return malformed() }

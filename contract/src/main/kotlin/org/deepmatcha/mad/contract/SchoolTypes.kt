@@ -39,6 +39,7 @@ data class Resource(
     val contentText: String?,
     val source: SourceRef,
     val fileInfo: FileInfo?,
+    val attachments: List<SchoolFileLink>? = null,
 )
 
 data class FileInfo(

@@ -16,6 +16,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import org.deepmatcha.mad.R
 import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.CalendarItemPatch
@@ -186,7 +188,7 @@ fun HomeScreen(
                 TextButton(onClick = onSettingsClick) {
                     Text(if (isDemo) "데모 계정" else "학교 계정")
                 }
-                TextButton(onClick = onOpenAi) { Text("자료 요약 · 에이전트") }
+                TextButton(onClick = onOpenAi) { Text(stringResource(R.string.summary_title)) }
             }
         }
 

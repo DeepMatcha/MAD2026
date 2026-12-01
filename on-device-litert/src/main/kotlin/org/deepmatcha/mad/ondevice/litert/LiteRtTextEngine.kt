@@ -48,11 +48,40 @@ class LiteRtTextEngine(
         ),
     )
 
+    internal suspend fun extractSchedules(
+        title: String,
+        sections: List<Pair<String, String>>,
+    ): ApiResult<List<ScheduleEvidence>> = withEngine(2048) { engine ->
+        val config = ConversationConfig(
+            systemInstruction = Contents.of(scheduleInstruction),
+            automaticToolCalling = false,
+            thinkingConfig = ThinkingConfig(enableThinking = false),
+            maxOutputToken = 256,
+        )
+        selectScheduleEvidence(title, sections) { passage ->
+            engine.createConversation(config).use { it.generateText(passage) }
+        }
+    }
+
     private suspend fun generate(
         passages: Sequence<String>,
         contextSize: Int?,
         conversationConfig: ConversationConfig,
-    ): ApiResult<String> = inferenceLock.withLock {
+    ): ApiResult<String> = withEngine(contextSize) { engine ->
+        val answers = mutableListOf<String>()
+        for (passage in passages) {
+            val answer = engine.createConversation(conversationConfig).use { it.generateText(passage) }
+            if (answer.isEmpty()) return@withEngine failure(ApiErrorCode.PARSE_FAILED)
+            answers += answer
+        }
+        val text = answers.joinToString("\n\n")
+        if (text.isBlank()) failure(ApiErrorCode.PARSE_FAILED) else ApiResult.Success(text)
+    }
+
+    private suspend fun <T> withEngine(
+        contextSize: Int?,
+        run: suspend (Engine) -> ApiResult<T>,
+    ): ApiResult<T> = inferenceLock.withLock {
         withContext(Dispatchers.Default) {
             if (modelId.isBlank() || !modelFile.extension.equals("litertlm", ignoreCase = true)) {
                 return@withContext failure(ApiErrorCode.INVALID_ARGUMENT)
@@ -75,19 +104,10 @@ class LiteRtTextEngine(
                     maxNumTokens = contextSize,
                     cacheDir = cacheDirectory?.absolutePath,
                 )
-                val text = Engine(config).use {
-                    it.initialize()
-                    val answers = mutableListOf<String>()
-                    for (passage in passages) {
-                        val answer = it.createConversation(conversationConfig).use { conversation ->
-                            conversation.generateText(passage)
-                        }
-                        if (answer.isEmpty()) return@withContext failure(ApiErrorCode.PARSE_FAILED)
-                        answers.add(answer)
-                    }
-                    answers.joinToString("\n\n")
+                Engine(config).use { engine ->
+                    engine.initialize()
+                    run(engine)
                 }
-                if (text.isBlank()) failure(ApiErrorCode.PARSE_FAILED) else ApiResult.Success(text)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: LinkageError) {

@@ -43,7 +43,7 @@ internal class CanvasSchoolSource(private val client: CanvasClient) : SchoolAssi
             val id = row.id("id") ?: return invalidResponse()
             val title = row.text("title") ?: return invalidResponse()
             Resource("notice:$localId:$id", localId, ResourceKind.NOTICE, title, row.text("message"),
-                SourceRef(Provider.SCHOOL, id, "$CANVAS_WEB/courses/$externalId/discussion_topics/$id", row.text("updated_at")?.toInstant()), null)
+                SourceRef(Provider.SCHOOL, id, "$CANVAS_WEB/courses/$externalId/discussion_topics/$id", row.text("updated_at")?.toInstant()), null, row.schoolFileLinks())
         }
         if (notices.distinctBy { it.id }.size != notices.size) return invalidResponse()
         return ApiResult.Success(notices)
@@ -160,6 +160,7 @@ private fun JsonObject.assignment(courseId: String): SchoolAssignmentRecord? {
         } else {
             dueAt
         },
+        attachments = schoolFileLinks(),
         schoolCompleted = submission?.text("submitted_at")?.toInstant() != null ||
             submission?.text("workflow_state") == "submitted",
     )
@@ -214,6 +215,11 @@ private fun SchoolAssignmentRecord.fingerprint(): String {
         schoolCompleted.toString(),
     )) {
         values.add(field)
+    }
+    for (link in attachments.orEmpty()) {
+        values.add(link.id)
+        values.add(link.name)
+        values.add(link.mimeType)
     }
     val hash = MessageDigest.getInstance("SHA-256").digest(values.toString().toByteArray(Charsets.UTF_8))
     return hash.joinToString("") { "%02x".format(it) }

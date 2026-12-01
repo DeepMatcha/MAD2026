@@ -18,6 +18,9 @@ interface MadDependencies {
 
 /** Observations emit local state first. Subscribing does not start a remote sync. */
 interface SchoolRepository {
+    suspend fun listDocuments(courseId: String): ApiResult<List<SchoolDocumentRef>> = textDocuments(courseId)
+    suspend fun readDocument(id: String): ApiResult<List<DocumentSection>> = textSections(id)
+
     fun observeCourses(): Flow<List<Course>>
 
     suspend fun getCourse(

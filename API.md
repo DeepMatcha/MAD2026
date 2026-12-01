@@ -88,6 +88,8 @@
 | `setUserCompleted` | `assignmentId: String, completed: Boolean` | `ApiResult<Assignment>` | 로컬 수동 완료 변경 |
 | `setSchoolItemHidden` | `itemId: String, hidden: Boolean` | `ApiResult<Unit>` | 학교 자료 로컬 표시/숨김(원본 삭제 아님) |
 | `observeResources` | `courseId: String, kinds: Set<ResourceKind>? = null` | `Flow<List<Resource>>` | 원본 공지·파일·강의 조회 |
+| `listDocuments` | `courseId: String` | `ApiResult<List<SchoolDocumentRef>>` · 캐시된 현재 과목 본문 및 PDF 목록 |
+| `readDocument` | `id: String` | `ApiResult<List<DocumentSection>>` · 본문 또는 1부터 시작하는 페이지별 PDF 텍스트 |
 | `getResource` | `resourceId: String` | `ApiResult<Resource>` | 원본 자료 상세 |
 | `getSource` | `itemId: String` | `ApiResult<SourceRef?>` | 사용자에게 출처 URL 제공 |
 
@@ -213,6 +215,7 @@ eClass 계정에서는 학교 과목·자료, Notes 폴더·메모, 캘린더·�
 | `testConnection()` | `ApiResult<ConnectionTestResult>`. 서버 모델 목록 및 지정 모델 확인 |
 | `summarize(source)` | `ApiResult<String>`. 저장된 서버의 한국어 요약 |
 | `researchSchool(goal, school)` | `ApiResult<SchoolResearchResult>`. 현재 계정에 동기화한 수업 자료의 답변 및 실제로 읽은 자료의 제목 |
+| `compareSchoolSchedules(goal, school, extraDocuments)` | 현재 학기 본문과 기기 PDF 중 모델이 연 문서에서 실제 원문을 검증하고 두 개 이상 자료의 비교 결과를 반환 |
 | `crawl(startUrl, goal, reader)` | `ApiResult<CrawlResult>`. 답변과 실제로 읽은 페이지 주소. Android의 `WebViewPageReader(context)`를 전달 |
 
 요약과 크롤링은 `/v1/chat/completions`를 사용한다. 크롤링에는 도구 호출을 지원하는 모델이 필요하다. [화면과 서버 연결](docs/on-device-summary.md)

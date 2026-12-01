@@ -46,6 +46,35 @@ class CanvasAccountSessionTest {
         } finally { scope.coroutineContext[Job]!!.cancelAndJoin() }
     }
 
+    @Test fun aCourseReturning401KeepsTheVerifiedSessionAndOtherCourses() = runBlocking {
+        val storage = CanvasSessionStorage(temp.newFolder(), fixtureSecrets)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val transport = CanvasTransport { uri, _ ->
+            when (uri.path) {
+                "/api/v1/users/self/profile" -> CanvasResponse(200, """{"id":41}""")
+                "/api/v1/courses" -> {
+                    val term = """{"start_at":"2000-01-01","end_at":"2100-01-01"}"""
+                    CanvasResponse(200, """[{"id":1,"name":"First","term":$term},{"id":2,"name":"Second","term":$term}]""")
+                }
+                "/api/v1/courses/1/discussion_topics" -> CanvasResponse(401, "{}")
+                "/api/v1/courses/2/discussion_topics" -> CanvasResponse(200, """[{"id":5,"title":"Exam","message":"Exam schedule"}]""")
+                else -> CanvasResponse(200, "[]")
+            }
+        }
+        try {
+            withTimeout(15000) {
+                val session = CanvasAccountSession(storage, scope, transport)
+                assertTrue(session.connectToken("fixture-first") is ApiResult.Success)
+                val state = session.state.first { !it.syncing && it.backend != null }
+                assertEquals(ApiErrorCode.FORBIDDEN, state.error)
+                assertNotNull(storage.load())
+                val school = state.backend!!.school
+                val second = school.observeCourses().first().single { it.source.externalId == "2" }
+                assertEquals("Exam", (school.listDocuments(second.id) as ApiResult.Success).data.single().title)
+            }
+        } finally { scope.coroutineContext[Job]!!.cancelAndJoin() }
+    }
+
     @Test fun retainsCorrectAccountCacheOfflineAndClearsExpiredSession() = runBlocking {
         val storage = CanvasSessionStorage(temp.newFolder(), fixtureSecrets)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
