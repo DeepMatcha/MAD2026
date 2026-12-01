@@ -66,21 +66,24 @@ internal class ResourceExtraction private constructor(private val resource: Reso
 
     companion object {
         private val strictJson = GsonBuilder().setStrictness(Strictness.STRICT).create()
-        private val htmlTag = Regex("<\\/?[A-Za-z][^>]*>")
-        private val hiddenHtml = Regex("(?is)<(?:script|style)\\b[^>]*>.*?</(?:script|style)\\s*>")
-
         fun from(resource: Resource): ResourceExtraction? {
-            val raw = resource.contentText?.takeUnless { it.isBlank() } ?: return null
-            val visible = if (htmlTag.containsMatchIn(raw)) {
-                Html.fromHtml(raw.replace(hiddenHtml, ""), Html.FROM_HTML_MODE_COMPACT).toString()
-            } else {
-                raw
-            }
+            val visible = visibleSchoolText(resource.contentText.orEmpty())
             if (visible.isBlank()) return null
             return ResourceExtraction(resource, visible)
         }
     }
 }
+
+private val htmlTag = Regex("<\\/?[A-Za-z][^>]*>")
+private val hiddenHtml = Regex("(?is)<(?:script|style)\\b[^>]*>.*?</(?:script|style)\\s*>")
+
+/** Converts Canvas rich text to the visible material before display or model input. */
+fun visibleSchoolText(raw: String): String =
+    if (htmlTag.containsMatchIn(raw)) {
+        Html.fromHtml(raw.replace(hiddenHtml, ""), Html.FROM_HTML_MODE_COMPACT).toString().trim()
+    } else {
+        raw
+    }
 
 private fun String.removeJsonFence(): String {
     val lines = lines()

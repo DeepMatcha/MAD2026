@@ -1,6 +1,6 @@
 # 백엔드 학교 증분 동기화
 
-앱에서 사용하는 Repository와 Service의 공통 계약은 [API v0.5](../API.md)에 정의되어 있다. `:backend`의 `SchoolBackend.openSynthetic(context)`는 합성 학교 수집원과 기기 로컬 저장을 사용하는 학교·동기화·캘린더·설정 계약 구현을 연다. 앱의 기존 프론트엔드 개발용 진입점은 `:demo-data`를 사용한다.
+앱에서 사용하는 Repository와 Service의 공통 계약은 [API v0.5](../API.md)에 정의되어 있다. `:backend`의 `SchoolBackend.openSynthetic(context)`는 합성 학교 수집원과 기기 로컬 저장을 사용하는 학교·동기화·캘린더·설정 계약 구현을 연다. 앱의 데모 로그인은 `:demo-data`를 사용한다. 실제 학교 계정의 데이터는 `CanvasAccountSession`에서 제공한다.
 
 캘린더는 학교 과제, 사용자 일정, 주간 시간표의 날짜별 수업, 동기화한 Google 일정을 함께 조회한다. Notes에는 학교 과제·수집한 공지와 사용자 메모가 표시된다.
 
@@ -27,7 +27,7 @@ Canvas가 `active`로 반환하는 수강 목록에는 이전 학기 과목이 �
 
 과제 목록의 모든 페이지를 읽은 다음 체크포인트와 비교해 변경 항목만 저장한다. 로컬 삭제는 현재 계정의 전체 과제 목록에서 부재가 확인된 항목에 적용한다. 활성 수강 목록에서 빠진 과목은 캐시를 유지하고 동기화 대상에서 제외한다.
 
-이 진입점은 승인된 호출자가 시작하는 조회용이다. Android의 앱 로그인 연결, eClass 웹 세션, LearningX 조회와 쓰기 작업은 별도 통합 범위다.
+개인 테스트용 Android 디버그 빌드는 공식 eClass 개인 설정에서 발급한 Canvas 토큰을 받는다. `CanvasAccountSession`은 고정된 eClass 서버의 본인 프로필로 토큰을 확인한 뒤 Android Keystore로 암호화해 저장한다. 앱은 연결 시 과목·과제·공지를 동기화한다. 다시 열면 계정별 로컬 캐시를 먼저 표시한다. 계정 화면에서 수동 동기화, 토큰 교체, 로그아웃을 할 수 있다.
 
 ## 시간표와 Notes
 

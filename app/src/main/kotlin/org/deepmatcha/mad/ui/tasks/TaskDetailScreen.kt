@@ -1,6 +1,7 @@
 
 package org.deepmatcha.mad.ui.tasks
 
+import org.deepmatcha.mad.backend.ai.visibleSchoolText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -271,7 +272,7 @@ fun TaskDetailScreen(
                     ) {
 
                         Text(
-                            text = currentAssignment.description
+                            text = currentAssignment.description?.let(::visibleSchoolText)
                                 ?.takeIf { it.isNotBlank() }
                                 ?: "과제 설명이 제공되지 않았어요.",
                             color = DetailText,

@@ -210,6 +210,7 @@
 | `save(baseUrl, modelId, apiKey)` | `ApiResult<PersonalAiSettings>`. 빈 키는 키 제거, null은 같은 주소의 저장된 키 유지 |
 | `testConnection()` | `ApiResult<ConnectionTestResult>`. 서버 모델 목록 및 지정 모델 확인 |
 | `summarize(source)` | `ApiResult<String>`. 저장된 서버의 한국어 요약 |
+| `researchSchool(goal, school)` | `ApiResult<SchoolResearchResult>`. 현재 계정에 동기화한 수업 자료의 답변 및 실제로 읽은 자료의 제목 |
 | `crawl(startUrl, goal, reader)` | `ApiResult<CrawlResult>`. 답변과 실제로 읽은 페이지 주소. Android의 `WebViewPageReader(context)`를 전달 |
 
 요약과 크롤링은 `/v1/chat/completions`를 사용한다. 크롤링에는 도구 호출을 지원하는 모델이 필요하다. [화면과 서버 연결](docs/on-device-summary.md)

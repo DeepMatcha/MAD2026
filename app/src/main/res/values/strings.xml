@@ -28,7 +28,14 @@
     <string name="inference_failed">요약을 완료하지 못했습니다. 더 짧은 자료로 다시 시도해 주세요.</string>
     <string name="mode_device">기기 내 E4B</string>
     <string name="mode_server">개인 서버 요약</string>
-    <string name="mode_crawl">에이전트 크롤링</string>
+    <string name="mode_crawl">공개 웹 자동검색</string>
+    <string name="mode_school">내 수업 자동검색</string>
+    <string name="school_sources">확인한 수업 자료</string>
+    <string name="school_connection_required">시작 화면에서 학교 계정을 연결하세요. 데모에서는 예시 수업을 검색할 수 있습니다.</string>
+    <string name="school_research_notice">질문을 실행하면 동기화된 수업 자료의 제목과 검색에 필요한 본문을 저장한 AI 서버로 보냅니다.</string>
+    <string name="school_no_evidence">모델이 수업 자료를 열지 않아 근거를 확인할 수 없습니다. 도구 호출을 지원하는 모델과 구체적인 질문을 사용해 주세요.</string>
+    <string name="school_shorter_question">질문을 더 짧게 입력해 주세요.</string>
+    <string name="school_cache_empty">검색할 수업 자료가 없습니다. 학교 연결 화면에서 수업을 동기화해 주세요.</string>
     <string name="server_notice">요청을 실행하면 입력과 필요한 자료가 저장한 OpenAI 호환 서버로 전송됩니다.</string>
     <string name="server_url">OpenAI 호환 서버 주소</string>
     <string name="server_model">모델 ID (선택)</string>

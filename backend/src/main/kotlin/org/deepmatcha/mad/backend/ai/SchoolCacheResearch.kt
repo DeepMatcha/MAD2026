@@ -103,7 +103,7 @@ private class SchoolCachePages(entries: List<SchoolDocument>) : DynamicPageReade
             for (course in courseOrder.take(MAX_COURSE_READS)) {
                 for (item in school.observeResources(course.id).first()) {
                     if (item.courseId != course.id || (item.kind == ResourceKind.ASSIGNMENT && item.id in assignmentIds)) continue
-                    add(item.id, course.name, item.kind.label(), item.title, item.contentText.orEmpty().take(6_000),
+                    add(item.id, course.name, item.kind.label(), item.title, visibleSchoolText(item.contentText.orEmpty()).take(6_000),
                         item.source.remoteUpdatedAt?.epochSecond ?: 0)
                 }
             }
@@ -131,5 +131,5 @@ private fun Assignment.researchText() = buildString {
     submissionFormat?.let { appendLine("제출 형식: " + it.take(300)) }
     submissionMethod?.let { appendLine("제출 방법: " + it.take(500)) }
     gradingCriteria?.let { appendLine("평가 기준: " + it.take(1_200)) }
-    description?.let { append(it.take(4_000)) }
+    description?.let { append(visibleSchoolText(it).take(4_000)) }
 }

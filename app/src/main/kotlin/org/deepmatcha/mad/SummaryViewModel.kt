@@ -1,5 +1,6 @@
 package org.deepmatcha.mad
 
+import org.deepmatcha.mad.backend.ai.visibleSchoolText
 import android.app.Application
 import android.text.format.Formatter
 import androidx.lifecycle.AndroidViewModel
@@ -32,7 +33,7 @@ internal data class SummaryUiState(
     val saved: Boolean = false,
 )
 
-internal enum class AiMode { DEVICE, SERVER, CRAWL }
+internal enum class AiMode { DEVICE, SERVER, SCHOOL, CRAWL }
 
 class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -67,11 +68,14 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
 
     internal suspend fun seedAssignment(assignmentId: String) {
         if (seeded || draft.isNotBlank()) return
-        val result = (app as MadApplication).dependencies.school.getAssignment(assignmentId)
+        val application = app as MadApplication
+        val account = application.awaitActiveDependencies() ?: return
+        val result = account.school.getAssignment(assignmentId)
+        if (account !== application.activeDependencies) return
         seeded = true
         if (result is ApiResult.Success && draft.isBlank() && !mutableUi.value.generating) {
             val assignment = result.data
-            edit(listOfNotNull(assignment.title, assignment.description).joinToString("\n\n"))
+            edit(listOfNotNull(assignment.title, assignment.description?.let(::visibleSchoolText)).joinToString("\n\n"))
         }
     }
 
@@ -155,6 +159,38 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal fun researchSchool() {
+        val application = app as MadApplication
+        val account = application.activeDependencies
+        if (account == null) {
+            mutableUi.value = SummaryUiState(feedback = app.getString(R.string.school_connection_required))
+            return
+        }
+        val goal = crawlGoal
+        runServer(cancellable = true) {
+            val result = personal.researchSchool(goal, account.school)
+            if (account !== application.activeDependencies) return@runServer SummaryUiState()
+            when (result) {
+                is ApiResult.Success -> SummaryUiState(answer = buildString {
+                    appendLine(result.data.answer)
+                    if (result.data.sources.isNotEmpty()) {
+                        appendLine()
+                        appendLine(app.getString(R.string.school_sources))
+                        append(result.data.sources.joinToString("\n"))
+                    }
+                })
+                is ApiResult.Failure -> serverFailure(result)
+            }
+        }
+    }
+
+    internal fun forgetSchoolData() {
+        request?.cancel()
+        draft = ""
+        crawlGoal = ""
+        mutableUi.value = SummaryUiState()
+    }
+
     internal fun crawl() {
         val url = crawlUrl
         val goal = crawlGoal
@@ -181,11 +217,22 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun runServer(cancellable: Boolean = false, action: suspend () -> SummaryUiState) {
         if (mutableUi.value.generating || mutableUi.value.downloading) return
         mutableUi.value = SummaryUiState(generating = true, cancellable = cancellable, feedback = app.getString(R.string.server_working))
-        request = scope.launch { mutableUi.value = action() }
+        request = scope.launch {
+            mutableUi.value = try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                SummaryUiState(feedback = app.getString(R.string.server_failed))
+            }
+        }
     }
 
     private fun serverFailure(result: ApiResult.Failure): SummaryUiState {
         val message = when (result.detail) {
+            "school_research_no_evidence" -> R.string.school_no_evidence
+            "school_research_question" -> R.string.school_shorter_question
+            "school_cache_empty" -> R.string.school_cache_empty
             "ai_server_not_configured" -> R.string.server_config_required
             "invalid_crawl_target" -> R.string.crawl_target_invalid
             "crawl_document_unavailable", "crawl_render_timeout", "crawl_render_failed" -> R.string.crawl_page_failed
