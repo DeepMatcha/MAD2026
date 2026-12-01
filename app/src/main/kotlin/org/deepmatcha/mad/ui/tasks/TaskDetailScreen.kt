@@ -50,6 +50,7 @@ private val DetailGray = Color(0xFF9297A2)
 fun TaskDetailScreen(
     assignmentId: String,
     onBackClick: () -> Unit,
+    onCompleted: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -344,8 +345,8 @@ fun TaskDetailScreen(
                             isLoading = isSaving,
                             onClick = {
                                 if (!isSaving) {
+                                    isSaving = true
                                     scope.launch {
-                                        isSaving = true
                                         errorMessage = null
 
                                         try {
@@ -358,6 +359,7 @@ fun TaskDetailScreen(
                                             when (result) {
                                                 is ApiResult.Success -> {
                                                     assignment = result.data
+                                                    if (result.data.userCompleted) onCompleted()
                                                 }
 
                                                 is ApiResult.Failure -> {

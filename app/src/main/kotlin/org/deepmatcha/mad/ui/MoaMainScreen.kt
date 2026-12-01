@@ -115,7 +115,17 @@ fun MoaMainScreen(isDemo: Boolean, onOpenAi: () -> Unit, onAccount: () -> Unit) 
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        PlannerPage(selectedAssignmentId, onBack = { selectedAssignmentId = null }) {
+        PlannerPage(
+            assignmentId = selectedAssignmentId,
+            onBack = { selectedAssignmentId = null },
+            onCompleted = {
+                selectedAssignmentId = null
+                if (selectedTab == MoaTab.NOTES) {
+                    selectedFolderId = null
+                    selectedTab = MoaTab.HOME
+                }
+            }
+        ) {
             when (selectedTab) {
                 MoaTab.HOME -> {
                     HomeScreen(
@@ -297,13 +307,22 @@ fun MoaMainScreen(isDemo: Boolean, onOpenAi: () -> Unit, onAccount: () -> Unit) 
 }
 
 @Composable
-private fun PlannerPage(assignmentId: String?, onBack: () -> Unit, tabContent: @Composable () -> Unit) {
+private fun PlannerPage(
+    assignmentId: String?,
+    onBack: () -> Unit,
+    onCompleted: () -> Unit,
+    tabContent: @Composable () -> Unit
+) {
     val tabState = rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         if (assignmentId == null) {
             tabState.SaveableStateProvider("planner", tabContent)
         } else {
-            TaskDetailScreen(assignmentId = assignmentId, onBackClick = onBack)
+            TaskDetailScreen(
+                assignmentId = assignmentId,
+                onBackClick = onBack,
+                onCompleted = onCompleted
+            )
         }
     }
 }
