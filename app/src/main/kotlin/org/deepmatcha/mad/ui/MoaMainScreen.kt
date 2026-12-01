@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.deepmatcha.mad.contract.NoteItem
@@ -114,11 +115,7 @@ fun MoaMainScreen(isDemo: Boolean, onOpenAi: () -> Unit, onAccount: () -> Unit) 
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-        ) {
+        PlannerPage(selectedAssignmentId, onBack = { selectedAssignmentId = null }) {
             when (selectedTab) {
                 MoaTab.HOME -> {
                     HomeScreen(
@@ -235,16 +232,6 @@ fun MoaMainScreen(isDemo: Boolean, onOpenAi: () -> Unit, onAccount: () -> Unit) 
                     }
                 }
             }
-
-            // 기존 과제 상세 화면
-            selectedAssignmentId?.let { assignmentId ->
-                TaskDetailScreen(
-                    assignmentId = assignmentId,
-                    onBackClick = {
-                        selectedAssignmentId = null
-                    }
-                )
-            }
         }
 
         // 노트 추가 화면에서는 BottomBar 유지
@@ -306,5 +293,17 @@ fun MoaMainScreen(isDemo: Boolean, onOpenAi: () -> Unit, onAccount: () -> Unit) 
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun PlannerPage(assignmentId: String?, onBack: () -> Unit, tabContent: @Composable () -> Unit) {
+    val tabState = rememberSaveableStateHolder()
+    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+        if (assignmentId == null) {
+            tabState.SaveableStateProvider("planner", tabContent)
+        } else {
+            TaskDetailScreen(assignmentId = assignmentId, onBackClick = onBack)
+        }
     }
 }
