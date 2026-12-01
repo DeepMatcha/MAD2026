@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.ConnectionTestResult
+import org.deepmatcha.mad.contract.SchoolRepository
 
 data class PersonalAiSettings(val baseUrl: String, val modelId: String?, val hasCredential: Boolean)
 
@@ -60,6 +61,10 @@ class PersonalAiWorkspace(context: Context) {
 
     suspend fun crawl(startUrl: String, goal: String, reader: DynamicPageReader): ApiResult<CrawlResult> =
         withConfig { DynamicCrawlAgent(client, reader).run(it, startUrl, goal) }
+
+    /** Research only the supplied, currently signed-in account's local school repository. */
+    suspend fun researchSchool(goal: String, school: SchoolRepository): ApiResult<SchoolResearchResult> =
+        withConfig { runSchoolResearch(client, it, goal, school) }
 
     private suspend fun <T> withConfig(action: suspend (PersonalServerConfig) -> ApiResult<T>): ApiResult<T> =
         withContext(Dispatchers.IO) {
