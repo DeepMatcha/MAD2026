@@ -1,6 +1,5 @@
 package org.deepmatcha.mad.backend.school
 
-import org.deepmatcha.mad.contract.NoteKind
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -15,6 +14,8 @@ import org.deepmatcha.mad.contract.CalendarRepository
 import org.deepmatcha.mad.contract.DateRange
 import org.deepmatcha.mad.contract.DeleteReceipt
 import org.deepmatcha.mad.contract.LocalEventInput
+import org.deepmatcha.mad.contract.NoteItem
+import org.deepmatcha.mad.contract.NoteKind
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
 import org.deepmatcha.mad.contract.WorkSummary
@@ -34,27 +35,7 @@ internal class SchoolAssignmentCalendar(
             }
             // Project saved local notes with deadlines into the shared calendar flow.
             // This is a read-only projection: update/delete still uses NotesRepository.
-            val localNotes = state.planner.notes.values
-                .filter { it.kind == NoteKind.LOCAL && it.dateAt != null && !it.hidden }
-                .map { note ->
-                    CalendarItem(
-                        id = note.id,
-                        origin = Origin.USER,
-                        kind = CalendarKind.ASSIGNMENT,
-                        title = note.title,
-                        description = note.body,
-                        startAt = checkNotNull(note.dateAt),
-                        endAt = null,
-                        courseId = note.courseId,
-                        assignmentId = null,
-                        classMode = null,
-                        location = null,
-                        timetableEntryId = null,
-                        completed = note.completed,
-                        hidden = note.hidden,
-                        source = null,
-                    )
-                }
+            val localNotes = state.planner.notes.values.mapNotNull { it.calendarItem() }
             (state.assignments.values.mapNotNull { it.calendarItem() } +
                 state.planner.events.values + classes + imported + localNotes).filter {
                 !it.hidden && (showCompleted || it.completed != true) &&
@@ -63,7 +44,7 @@ internal class SchoolAssignmentCalendar(
         }.distinctUntilChanged()
 
     override suspend fun getCalendarItem(itemId: String) =
-        store.state.value.item(itemId).orNotFound()
+        store.state.value.calendarItem(itemId).orNotFound()
 
     override suspend fun createLocalEvent(input: LocalEventInput): ApiResult<CalendarItem> =
         store.update { state ->
@@ -81,7 +62,7 @@ internal class SchoolAssignmentCalendar(
                 startAt = patch.startAt.or(local.startAt), endAt = patch.endAt.or(local.endAt),
                 classMode = patch.classMode.or(local.classMode), completed = patch.completed.or(local.completed)))
             val assignment = state.assignments[itemId] ?: return@update state to
-                if (state.item(itemId) != null) unsupported() else notFound()
+                if (state.calendarItem(itemId) != null) unsupported() else notFound()
             val current = assignment.overrides
             val title = patch.title.or(current.title)
             if (title != null && title.isBlank()) {
@@ -108,7 +89,7 @@ internal class SchoolAssignmentCalendar(
     override suspend fun deleteLocalEvent(itemId: String): ApiResult<DeleteReceipt> =
         store.update { state ->
             if (itemId !in state.planner.events) return@update state to
-                if (itemId in state.assignments || state.item(itemId) != null) unsupported() else notFound()
+                if (itemId in state.assignments || state.calendarItem(itemId) != null) unsupported() else notFound()
             val remote = if (state.google.exports.values.any { it.item.id == itemId }) ExportState.QUEUED else ExportState.NOT_APPLICABLE
             state.copy(planner = state.planner.copy(events = state.planner.events - itemId)) to ApiResult.Success(DeleteReceipt(true, remote))
         }
@@ -152,6 +133,8 @@ internal class SchoolAssignmentCalendar(
 
 }
 
+private fun SchoolState.calendarItem(id: String) = item(id) ?: planner.notes[id]?.calendarItem()
+
 internal fun SchoolState.item(id: String) = planner.events[id] ?: assignments[id]?.calendarItem() ?: timetableOccurrence(id)
     ?: google.cache.values.firstNotNullOfOrNull { items -> items.find { it.id == id } }
 
@@ -179,4 +162,25 @@ internal fun StoredAssignment.calendarItem(): CalendarItem? {
 internal fun <T> PatchField<T>.or(current: T): T = when (this) {
     PatchField.Unset -> current
     is PatchField.Set -> value
+}
+
+private fun NoteItem.calendarItem(): CalendarItem? {
+    if (kind != NoteKind.LOCAL || hidden) return null
+    return CalendarItem(
+        id = id,
+        origin = Origin.USER,
+        kind = CalendarKind.ASSIGNMENT,
+        title = title,
+        description = body,
+        startAt = dateAt ?: return null,
+        endAt = null,
+        courseId = courseId,
+        assignmentId = null,
+        classMode = null,
+        location = null,
+        timetableEntryId = null,
+        completed = completed,
+        hidden = hidden,
+        source = null,
+    )
 }

@@ -156,6 +156,26 @@ class PlannerBackendTest {
         assertTrue(plan().isEmpty())
     }
 
+    @Test fun noteCalendarProjectionIsExcludedFromGoogleExports() = runBlocking {
+        val store = SchoolStore(file)
+        val info = GoogleCalendarInfo("cal", "Calendar", true, true)
+        store.update { state ->
+            state.copy(google = GoogleState(account = "test", calendars = listOf(info))) to ApiResult.Success(Unit)
+        }.ok()
+        val remote = FakeGoogle(info)
+        val google = GoogleCalendarService(store, null) { remote }
+        google.setAutoExport(true, info.id).ok()
+
+        val note = LocalNotes(store).createLocalNote(
+            LocalNoteInput("Memo", "Private text", null, dateAt = KstMoment(saturday, null))
+        ).ok()
+        assertEquals(note.body, SchoolAssignmentCalendar(store, clock).getCalendarItem(note.id).ok().description)
+        assertTrue(store.state.value.google.exports.isEmpty())
+        assertEquals(ApiErrorCode.NOT_FOUND, (google.exportToGoogle(listOf(note.id), info.id) as ApiResult.Failure).code)
+        assertTrue(store.state.value.google.exports.isEmpty())
+        assertTrue(remote.items.isEmpty())
+    }
+
     @Test fun exportsRetryWithOneRemoteIdAndDeleteSurvivesRestart() = runBlocking {
         val store = SchoolStore(file)
         val info = GoogleCalendarInfo("cal", "Calendar", true, true)

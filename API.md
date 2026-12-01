@@ -146,7 +146,8 @@
 - `LOCAL`은 사용자가 직접 입력한 메모다. 날짜가 없는 메모도 생성 가능하다. 기본 학교 폴더를 선택하면 `courseId`와 `folderId`를 함께 연결하고, 직접 생성한 폴더를 선택하면 `courseId = null`, `folderId`만 설정할 수 있다. `folderId`가 명시되면 해당 폴더의 과목 연결 정보를 우선하여 `courseId`를 정규화한다. 둘 다 없으면 All Notes에서만 조회된다.
 - 학교 과목이 새로 수집되면 기본 Notes 폴더를 과목명으로 자동 생성/추천한다. 사용자가 폴더를 재명명하면 `displayName` override를 로컬에 저장하여 이후 과목명 갱신·재동기화에도 유지한다. 원본 과목명은 `Course.name` / `courseName`으로 별도 유지한다.
 - 목록은 날짜가 있는 항목을 날짜 오름차순으로 묶고, 날짜 없는 항목은 마지막 **No Dates** 그룹에 표시할 수 있도록 한다. `D-1` 등 상대 날짜 문자열, 과목별 카드 스타일, 탭 라벨은 프론트가 계산·표시한다.
-- Notes 항목은 그 자체로 캘린더 일정이 아니다. `dateAt`은 선택적 표시/분류 날짜이며, **날짜 없는 Notes를 임의로 `CalendarItem.startAt`에 끼워 맞추지 않는다.** 사용자가 별도의 일정을 만들 때는 기존 `createLocalEvent` 사용.
+- 날짜가 있는 `LOCAL` 메모는 Home과 Weekly에서 읽기 전용 마감 항목으로 표시한다. `observeCalendar`와 `getCalendarItem(note.id)`는 같은 `CalendarItem`을 반환한다. `id`는 메모 ID, `startAt`은 `dateAt`, `origin`은 `USER`, `kind`는 `ASSIGNMENT`이고 `assignmentId`는 null이다. 날짜가 없거나 숨긴 메모는 캘린더 조회에서 제외한다.
+- 메모의 수정·완료·삭제는 `NotesRepository`를 사용한다. 표시된 메모 ID를 `updateCalendarItem` 또는 `deleteLocalEvent`에 전달하면 `UNSUPPORTED`를 반환한다. 메모는 Google 캘린더 내보내기 대상에서 제외한다. 별도의 사용자 일정은 `createLocalEvent`로 생성한다.
 - 학교 원본이 실제로 삭제되면 해당 원본에 연결된 Notes 표시도 제거한다. 사용자 직접 작성 메모는 학교 원본과 별개로 보존한다. 별도 History는 만들지 않는다.
 
 ### 2.5 연결·인증
