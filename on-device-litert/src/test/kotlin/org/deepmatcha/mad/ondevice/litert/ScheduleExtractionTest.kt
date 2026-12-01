@@ -76,4 +76,33 @@ class ScheduleExtractionTest {
         }
         assertEquals(ApiResult.Success(listOf(ScheduleEvidence("1쪽", input))), result)
     }
+
+    @Test fun replaysTabletSelectionAndRecoversIndependentDeadlineFromSamePdfPage() = runBlocking {
+        // The tablet selected the presentation change in rows 3–4 and omitted row 2.
+        val deadline = "보고서 제출 마감은 12 월 8 일 오후 5 시입니다."
+        val change = "발표 일정이 변경되었습니다.\n기존 12 월 10 일 오전 10 시에서 12 월 12 일 오후 2 시로 변경합니다."
+        val text = "합성 실험 안내\n$deadline\n$change"
+        val result = selectScheduleEvidence("실험 안내", listOf("2쪽" to text)) { "[[3,4]]" }
+        assertEquals(ApiResult.Success(listOf(ScheduleEvidence("2쪽", deadline), ScheduleEvidence("2쪽", change))), result)
+    }
+
+    @Test fun explicitRowsNeedACommitmentAndRejectExamplesAndHistoricalDates() = runBlocking {
+        val cases = listOf(
+            "기말 시험 | 12월 18일 14:00" to true,
+            "• 프로젝트 제출 마감\n12월 15일 오후 5시" to true,
+            "Registration deadline: December 12" to true,
+            "2026년 12월 2일에 표 양식을 작성했습니다." to false,
+            "예시: 보고서 마감은 12월 8일입니다." to false,
+            "표 작성 예시:\n보고서 마감: 12월 8일" to false,
+            "지난 학기 중간고사는 12월 8일 실시했습니다." to false,
+            "12월 8일은 제출 마감이 아닙니다." to false,
+            "시험: 3/4 정답률을 비교합니다." to false,
+        )
+        for ((text, expected) in cases) {
+            val result = selectScheduleEvidence("공지", listOf("본문" to text)) { "[]" }
+            val items = (result as ApiResult.Success).data
+            assertEquals(text, expected, items.isNotEmpty())
+            if (expected) assertEquals(text, items.single().quote)
+        }
+    }
 }

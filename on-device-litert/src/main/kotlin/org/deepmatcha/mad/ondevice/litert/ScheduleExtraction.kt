@@ -26,7 +26,8 @@ internal suspend fun selectScheduleEvidence(
     val heading = title.replace('\n', ' ').replace('\r', ' ').take(64)
     for ((label, text) in sections) {
         val selected = mutableListOf<IntRange>()
-        for (rows in scheduleWindows(text)) {
+        val sourceRows = scheduleRows(text).toList()
+        for (rows in scheduleWindows(text, sourceRows)) {
             readAny = true
             val passage = buildString {
                 append("Document title (context): ").appendLine(heading)
@@ -38,6 +39,7 @@ internal suspend fun selectScheduleEvidence(
                 ?: return ApiResult.Failure(ApiErrorCode.PARSE_FAILED, true, "schedule_selection")
             for (pair in pairs) selected += rows[pair.first - 1].first..rows[pair.last - 1].last
         }
+        selected += explicitScheduleLines(text, sourceRows)
         // Merge overlapping selections from neighboring windows by source coordinates.
         val merged = mutableListOf<IntRange>()
         for (range in selected.sortedBy { it.first }) {
@@ -75,11 +77,11 @@ private fun parseLinePairs(answer: String, count: Int): List<IntRange>? {
 private const val windowBudget = 1150
 private const val overlapBudget = 420
 
-private fun scheduleWindows(text: String): Sequence<List<IntRange>> = sequence {
+private fun scheduleWindows(text: String, rows: List<IntRange>): Sequence<List<IntRange>> = sequence {
     val window = ArrayDeque<IntRange>()
     var bytes = 0
     fun cost(row: IntRange) = text.substring(row).toByteArray(Charsets.UTF_8).size + 6
-    for (row in scheduleRows(text)) {
+    for (row in rows) {
         val nextBytes = cost(row)
         if (window.isNotEmpty() && (bytes + nextBytes > windowBudget || window.size == 24)) {
             yield(window.toList())
