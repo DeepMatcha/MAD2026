@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.backend.school
 
+import java.time.Instant
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.deepmatcha.mad.contract.ApiErrorCode
@@ -14,7 +15,10 @@ import org.deepmatcha.mad.contract.SourceRef
 
 internal class LocalSchoolRepository(private val store: SchoolStore) : SchoolRepository {
     override fun observeCourses() = store.state
-        .map { state -> state.courses.values.map { state.effectiveCourse(it.course) } }
+        .map { state ->
+            val now = Instant.now()
+            state.courses.values.filter { state.isCurrentCourse(it.course.id, now) }.map { state.effectiveCourse(it.course) }
+        }
         .distinctUntilChanged()
 
     override suspend fun getCourse(courseId: String): ApiResult<Course> {
@@ -31,7 +35,8 @@ internal class LocalSchoolRepository(private val store: SchoolStore) : SchoolRep
 
     override fun observeAssignments(courseId: String?, includeCompleted: Boolean, includeHidden: Boolean) =
         store.state.map { state ->
-            state.assignments.values.asSequence().map { it.assignment() }.filter {
+            val now = Instant.now()
+            state.assignments.values.asSequence().filter { state.isCurrentCourse(it.courseId, now) }.map { it.assignment() }.filter {
                 (courseId == null || it.courseId == courseId) &&
                     (includeCompleted || !it.completed) &&
                     (includeHidden || !it.hidden)
@@ -62,6 +67,7 @@ internal class LocalSchoolRepository(private val store: SchoolStore) : SchoolRep
 
     override fun observeResources(courseId: String, kinds: Set<ResourceKind>?) =
         store.state.map { state ->
+            if (!state.isCurrentCourse(courseId, Instant.now())) return@map emptyList<Resource>()
             val assignments = state.assignments.values.filter { it.courseId == courseId && !it.overrides.hidden }.map { it.resource() }
             (assignments + state.planner.notices.values.filter { it.courseId == courseId && it.id !in state.planner.hiddenNotices })
                 .filter { kinds == null || it.kind in kinds }

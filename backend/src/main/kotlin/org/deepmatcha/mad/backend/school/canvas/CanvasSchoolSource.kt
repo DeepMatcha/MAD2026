@@ -10,8 +10,11 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
+import java.util.NavigableSet
+import java.util.TreeSet
 import org.deepmatcha.mad.backend.school.AssignmentCheckpoint
 import org.deepmatcha.mad.backend.school.AssignmentDelta
+import org.deepmatcha.mad.backend.school.CourseTerm
 import org.deepmatcha.mad.backend.school.SchoolAssignmentRecord
 import org.deepmatcha.mad.backend.school.SchoolAssignmentSource
 import org.deepmatcha.mad.backend.school.SchoolCourseRecord
@@ -51,6 +54,11 @@ internal class CanvasSchoolSource(private val client: CanvasClient) : SchoolAssi
             is ApiResult.Success -> response.data
             is ApiResult.Failure -> return response
         }
+        val terms = rows.mapNotNull { it.get("term") as? JsonObject }.distinct()
+        val starts = terms.mapNotNull { term ->
+            term.namedPeriod()?.let { term.date("start_at") ?: it.start }
+        }.toCollection(TreeSet())
+        val periods = terms.associateWith { it.coursePeriod(starts) }
         val courses = linkedMapOf<String, SchoolCourseRecord>()
         for (row in rows) {
             val id = row.id("id") ?: return invalidResponse()
@@ -60,6 +68,7 @@ internal class CanvasSchoolSource(private val client: CanvasClient) : SchoolAssi
                 name = name,
                 url = "$CANVAS_WEB/courses/$id",
                 remoteUpdatedAt = row.text("updated_at")?.toInstant(),
+                term = (row.get("term") as? JsonObject)?.let(periods::get),
             )
             if (courses.put(id, course) != null) return invalidResponse()
         }
@@ -97,6 +106,36 @@ internal class CanvasSchoolSource(private val client: CanvasClient) : SchoolAssi
             ),
         )
     }
+}
+
+private val academicTerm = Regex("""(20\d{2})\s*(?:학년도|년도|년)?\s*[-./]?\s*(1|2|여름|겨울|하계|동계)\s*(?:계절)?\s*(?:학기)?""")
+
+private fun JsonObject.date(key: String): Instant? = text(key)?.let { value ->
+    value.toInstant() ?: value.toDateOnly()?.date?.atStartOfDay(seoul)?.toInstant()
+}
+
+private fun JsonObject.namedPeriod(): CourseTerm? {
+    val name = text("name")?.trim() ?: return null
+    val match = academicTerm.matchEntire(name) ?: return null
+    val year = match.groupValues[1].toInt()
+    val fall = LocalDate.of(year, 9, 1)
+    val spring = LocalDate.of(year, 3, 1)
+    val (start, end) = when (match.groupValues[2]) {
+        "1" -> spring to fall
+        "여름", "하계" -> LocalDate.of(year, 7, 1) to fall
+        "2" -> fall to spring.plusYears(1)
+        else -> LocalDate.of(year + 1, 1, 1) to spring.plusYears(1)
+    }
+    return CourseTerm(start.atStartOfDay(seoul).toInstant(), end.atStartOfDay(seoul).toInstant())
+}
+
+private fun JsonObject.coursePeriod(academicStarts: NavigableSet<Instant>): CourseTerm? {
+    val named = namedPeriod()
+    val start = date("start_at") ?: named?.start ?: return null
+    // CAU commonly omits end_at even for years-old enrollments. An open end must
+    // stop at the next academic term or at the named semester's KST boundary.
+    val end = date("end_at") ?: named?.end?.let { minOf(it, academicStarts.higher(start) ?: it) } ?: return null
+    return if (start < end) CourseTerm(start, end) else null
 }
 
 private fun JsonObject.assignment(courseId: String): SchoolAssignmentRecord? {

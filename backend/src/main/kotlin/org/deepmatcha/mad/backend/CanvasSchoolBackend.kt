@@ -3,6 +3,7 @@ package org.deepmatcha.mad.backend
 import android.content.Context
 import java.io.File
 import java.time.Clock
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -11,6 +12,7 @@ import kotlinx.coroutines.withContext
 import org.deepmatcha.mad.backend.notifications.PlannerAlarmReceiver
 import org.deepmatcha.mad.backend.ai.OnDeviceTextEngine
 import org.deepmatcha.mad.backend.school.SchoolStore
+import org.deepmatcha.mad.backend.school.isCurrentCourse
 import org.deepmatcha.mad.backend.school.canvas.CanvasClient
 import org.deepmatcha.mad.backend.school.canvas.CanvasSchoolSource
 import org.deepmatcha.mad.contract.ApiErrorCode
@@ -55,8 +57,8 @@ class CanvasSchoolBackend private constructor(
             is ApiResult.Failure -> saved
             is ApiResult.Success -> {
                 val state = store.state.value
-                val activeIds = checkNotNull(state.activeCourseExternalIds)
-                ApiResult.Success(state.courses.values.map { it.course }.filter { it.source.externalId in activeIds })
+                val now = Instant.now()
+                ApiResult.Success(state.courses.values.map { it.course }.filter { state.isCurrentCourse(it.id, now) })
             }
         }
     }

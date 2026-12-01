@@ -84,7 +84,7 @@ class PlannerBackendTest {
         var reply = CanvasResponse(200, """[{"id":2,"title":"Office hours","message":"Bring notes"}]""")
         val client = CanvasClient({ "synthetic" }) { url, _ ->
             when (url.path) {
-                "/api/v1/courses" -> CanvasResponse(200, """[{"id":1,"name":"Lab"}]""")
+                "/api/v1/courses" -> CanvasResponse(200, """[{"id":1,"name":"Lab","term":{"start_at":"2000-01-01","end_at":"2100-01-01"}}]""")
                 "/api/v1/courses/1/discussion_topics" -> reply
                 else -> error("unexpected request")
             }

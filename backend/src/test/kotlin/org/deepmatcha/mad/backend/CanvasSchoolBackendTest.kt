@@ -1,7 +1,9 @@
 package org.deepmatcha.mad.backend
 
+import com.google.gson.JsonParser
 import java.io.File
 import java.net.URI
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -20,7 +22,9 @@ import org.deepmatcha.mad.backend.school.canvas.CanvasSchoolSource
 import org.deepmatcha.mad.backend.school.canvas.CanvasTransport
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
+import org.deepmatcha.mad.contract.DateRange
 import org.deepmatcha.mad.contract.JobStatus
+import org.deepmatcha.mad.contract.LocalNoteInput
 import org.deepmatcha.mad.contract.KstMoment
 import org.deepmatcha.mad.contract.SyncState
 import org.junit.Assert.assertEquals
@@ -59,7 +63,7 @@ class CanvasSchoolBackendTest {
 
             suppliedCredential = FIXTURE_CREDENTIAL
             transport.respond(COURSES_PATH, "[]", next = "$ORIGIN$COURSES_PATH?page=2")
-            transport.respond(COURSES_PATH, """[{"id":1001,"name":"Synthetic course"}]""", page = 2)
+            transport.respond(COURSES_PATH, """[{"id":1001,"name":"Synthetic course","term":{"start_at":"2000-01-01","end_at":"2100-01-01"}}]""", page = 2)
             val original = assertSuccess(backend.refreshCourses()).single()
             assertEquals("1001", original.source.externalId)
             assertTrue(original.syncEnabled)
@@ -85,7 +89,8 @@ class CanvasSchoolBackendTest {
 
             transport.respond(COURSES_PATH, "[]")
             assertTrue(assertSuccess(backend.refreshCourses()).isEmpty())
-            assertEquals(cached.copy(syncEnabled = false), backend.school.observeCourses().first().single())
+            assertTrue(backend.school.observeCourses().first().isEmpty())
+            assertEquals(cached.copy(syncEnabled = false), assertSuccess(backend.school.getCourse(cached.id)))
             backend.await(assertSuccess(backend.sync.startSync()), JobStatus.SUCCEEDED)
             assertEquals(previousCalls + 1, transport.callCount.get())
         }
@@ -96,7 +101,7 @@ class CanvasSchoolBackendTest {
         val transport = ScriptedCanvasTransport()
         val file = temp.newFolder().resolve("eclass.json")
         withBackend(file, CanvasClient(credential = { FIXTURE_CREDENTIAL }, transport = transport)) { backend ->
-            transport.respond(COURSES_PATH, """[{"id":1001,"name":"Synthetic course"}]""")
+            transport.respond(COURSES_PATH, """[{"id":1001,"name":"Synthetic course","term":{"start_at":"2000-01-01","end_at":"2100-01-01"}}]""")
             val course = assertSuccess(backend.refreshCourses()).single()
 
             transport.respond(
@@ -172,6 +177,49 @@ class CanvasSchoolBackendTest {
         }
     }
 
+    @Test
+    fun archivingACourseFiltersListsAndRetainsPersonalFoldersAndStoredNotes() = backendTest {
+        val transport = ScriptedCanvasTransport()
+        val client = CanvasClient({ FIXTURE_CREDENTIAL }, transport)
+        val file = temp.newFolder().resolve("terms.json")
+        val current = """{"start_at":"2000-01-01","end_at":"2100-01-01"}"""
+        val archived = """{"name":"2001년 2학기","start_at":"2001-08-20","end_at":null}"""
+        val course = { term: String -> """[{"id":1001,"name":"Course","term":$term}]""" }
+        val date = KstMoment(LocalDate.of(2026, 10, 15), null)
+        lateinit var noteId: String
+        lateinit var courseId: String
+        withBackend(file, client) { backend ->
+            transport.respond(COURSES_PATH, course(current))
+            courseId = assertSuccess(backend.refreshCourses()).single().id
+            transport.respond(ASSIGNMENTS_PATH, """[{"id":301,"name":"Assignment","due_at":"2026-10-15"}]""")
+            backend.await(assertSuccess(backend.sync.startSync()), JobStatus.SUCCEEDED)
+            noteId = assertSuccess(backend.notes.createLocalNote(LocalNoteInput("Course note", null, courseId, dateAt = date))).id
+            val personal = assertSuccess(backend.notes.createNoteFolder("Personal"))
+            val memo = assertSuccess(backend.notes.createLocalNote(LocalNoteInput("Personal note", null, null, personal.id, date)))
+            transport.respond(COURSES_PATH, course(archived))
+            assertTrue(assertSuccess(backend.refreshCourses()).isEmpty())
+            assertEquals(listOf(personal.id), backend.notes.observeNoteCourseSummaries().first().map { it.folderId })
+            assertEquals(listOf(memo.id), backend.notes.observeNotes().first().map { it.id })
+            assertTrue(backend.school.observeAssignments().first().isEmpty())
+            assertTrue(backend.school.observeResources(courseId).first().isEmpty())
+            val range = DateRange(date.date, date.date)
+            assertEquals(listOf(memo.id), backend.calendar.observeCalendar(range).first().map { it.id })
+            assertEquals(0, backend.calendar.observeWorkSummary(range).first().total)
+        }
+        // Pre-term snapshots have only the old, overly broad active roster.
+        val legacy = JsonParser.parseString(file.readText()).asJsonObject
+        val stored = legacy.getAsJsonObject("state").getAsJsonObject("courses").getAsJsonObject(courseId)
+        stored.remove("term")
+        file.writeText(legacy.toString())
+        withBackend(file, client) { backend ->
+            assertTrue(backend.school.observeCourses().first().isEmpty())
+            assertEquals(noteId, assertSuccess(backend.notes.getNote(noteId)).id)
+            transport.respond(COURSES_PATH, course(current))
+            assertEquals(courseId, assertSuccess(backend.refreshCourses()).single().id)
+            assertTrue(backend.notes.observeNotes().first().any { it.id == noteId })
+        }
+    }
+
     private fun backendTest(block: suspend CoroutineScope.() -> Unit) = runBlocking {
         withTimeout(10_000, block)
     }
@@ -232,6 +280,25 @@ class CanvasClientTest {
 }
 
 class CanvasSchoolSourceTest {
+    @Test
+    fun missingTermEndsUseTheNextAcademicStartOrTheKoreanSemesterBoundary() = runBlocking {
+        val transport = ScriptedCanvasTransport()
+        val source = CanvasSchoolSource(CanvasClient({ FIXTURE_CREDENTIAL }, transport))
+        transport.respond(COURSES_PATH, """[
+            {"id":1,"name":"A","term":{"name":"2026년 1학기","start_at":"2026-02-20","end_at":null}},
+            {"id":2,"name":"B","term":{"name":"2026년 여름학기","start_at":"2026-06-24"}},
+            {"id":3,"name":"C","term":{"name":"2026년 2학기","start_at":"2026-08-18"}},
+            {"id":4,"name":"D","term":{"name":"Default Term"}}
+        ]""")
+        val terms = assertSuccess(source.fetchCourses()).map { it.term }
+        fun visible(at: String) = terms.map { it?.contains(Instant.parse(at)) == true }
+        assertEquals(listOf(true, false, false, false), visible("2026-06-23T14:59:59Z"))
+        assertEquals(listOf(false, true, false, false), visible("2026-06-23T15:00:00Z"))
+        assertEquals(listOf(false, false, true, false), visible("2026-08-17T15:00:00Z"))
+        assertEquals(listOf(false, false, true, false), visible("2027-01-01T00:00:00Z"))
+        assertEquals(listOf(false, false, false, false), visible("2027-02-28T15:00:00Z"))
+    }
+
     @Test
     fun unchangedSnapshotsSkipUpsertsAndDuplicateRecordsFailClosed() = runBlocking {
         val transport = ScriptedCanvasTransport()

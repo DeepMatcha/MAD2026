@@ -1,13 +1,15 @@
 package org.deepmatcha.mad.backend.school
 
+import java.time.Instant
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.deepmatcha.mad.contract.*
 
 internal class LocalNotes(private val store: SchoolStore) : NotesRepository {
     override fun observeNoteCourseSummaries() = store.state.map { state ->
+        val now = Instant.now()
         val counts = state.notes().filterNot { it.hidden }.groupingBy { it.folderId }.eachCount()
-        state.folders().values.map { folder ->
+        state.folders().values.filter { state.isCurrentCourse(it.sourceCourseId, now) }.map { folder ->
             NoteCourseSummary(folder.id, folder.sourceCourseId, state.courses[folder.sourceCourseId]?.course?.name,
                 folder.displayName, counts[folder.id] ?: 0)
         }
@@ -15,9 +17,10 @@ internal class LocalNotes(private val store: SchoolStore) : NotesRepository {
 
     override fun observeNotes(courseId: String?, includeCompleted: Boolean, includeHidden: Boolean, folderId: String?) =
         store.state.map { state ->
+            val now = Instant.now()
             state.notes().filter { note ->
                 val matches = if (folderId != null) note.folderId == folderId else courseId == null || note.courseId == courseId
-                matches && (includeCompleted || !note.completed) && (includeHidden || !note.hidden)
+                matches && state.isCurrentCourse(note.courseId, now) && (includeCompleted || !note.completed) && (includeHidden || !note.hidden)
             }.sortedWith(compareBy<NoteItem> { it.dateAt == null }.thenBy { it.dateAt?.date }.thenBy { it.dateAt?.time }.thenBy { it.id })
         }.distinctUntilChanged()
 

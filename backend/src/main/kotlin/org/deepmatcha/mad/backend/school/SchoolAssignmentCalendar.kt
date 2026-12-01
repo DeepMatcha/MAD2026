@@ -27,6 +27,7 @@ internal class SchoolAssignmentCalendar(
 ) : CalendarRepository {
     override fun observeCalendar(range: DateRange, includeCompleted: Boolean?) =
         store.state.map { state ->
+            val now = clock.instant()
             val showCompleted = includeCompleted ?: state.settings.showCompletedItems
             val classes = state.planner.timetable.values.flatMap { it.occurrences(range) }
             val exported = state.google.exports.values.groupBy { it.calendarId }.mapValues { (_, entries) -> entries.map { it.eventId }.toSet() }
@@ -38,7 +39,7 @@ internal class SchoolAssignmentCalendar(
             val localNotes = state.planner.notes.values.mapNotNull { it.calendarItem() }
             (state.assignments.values.mapNotNull { it.calendarItem() } +
                 state.planner.events.values + classes + imported + localNotes).filter {
-                !it.hidden && (showCompleted || it.completed != true) &&
+                state.isCurrentCourse(it.courseId, now) && !it.hidden && (showCompleted || it.completed != true) &&
                     it.startAt.date <= range.to && (it.endAt?.date ?: it.startAt.date) >= range.from
             }.sortedWith(compareBy<CalendarItem> { it.startAt.date }.thenBy { it.startAt.time })
         }.distinctUntilChanged()
@@ -106,7 +107,10 @@ internal class SchoolAssignmentCalendar(
     }
 
     override fun observePendingChanges() = store.state
-        .map { state -> state.assignments.values.flatMap { it.pendingChanges() } }
+        .map { state ->
+            val now = clock.instant()
+            state.assignments.values.filter { state.isCurrentCourse(it.courseId, now) }.flatMap { it.pendingChanges() }
+        }
         .distinctUntilChanged()
 
     override suspend fun resolvePendingChange(changeId: String, approve: Boolean): ApiResult<Unit> =
@@ -119,7 +123,8 @@ internal class SchoolAssignmentCalendar(
 
     override fun observeWorkSummary(range: DateRange) = store.state.map { state ->
         val today = LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul")))
-        val due = state.assignments.values.map { it.assignment() }.filter {
+        val now = clock.instant()
+        val due = state.assignments.values.filter { state.isCurrentCourse(it.courseId, now) }.map { it.assignment() }.filter {
             !it.hidden && it.dueAt?.date?.let { date -> date in range.from..range.to } == true
         }
         val completed = due.count { it.completed }

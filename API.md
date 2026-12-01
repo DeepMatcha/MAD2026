@@ -80,7 +80,7 @@
 
 | Function | args: 이름·타입·기본값 | return | 역할 |
 |---|---|---|---|
-| `observeCourses` | 없음 | `Flow<List<Course>>` | 로컬 과목 목록 |
+| `observeCourses` | 없음 | `Flow<List<Course>>` | 로컬 과목 목록. eClass 계정은 현재 학기 수강 과목을 표시한다. |
 | `getCourse` | `courseId: String` | `ApiResult<Course>` | 과목 상세 |
 | `setCourseSyncEnabled` | `courseId: String, enabled: Boolean` | `ApiResult<Unit>` | 과목별 동기화 선택 |
 | `observeAssignments` | `courseId: String? = null, includeCompleted: Boolean = true, includeHidden: Boolean = false` | `Flow<List<Assignment>>` | 과제 목록·상태 |
@@ -90,6 +90,8 @@
 | `observeResources` | `courseId: String, kinds: Set<ResourceKind>? = null` | `Flow<List<Resource>>` | 원본 공지·파일·강의 조회 |
 | `getResource` | `resourceId: String` | `ApiResult<Resource>` | 원본 자료 상세 |
 | `getSource` | `itemId: String` | `ApiResult<SourceRef?>` | 사용자에게 출처 URL 제공 |
+
+eClass 계정에서는 학교 과목·자료, Notes 폴더·메모, 캘린더·시간표와 과제 집계를 현재 학기 과목으로 제한한다. 과목에 연결하지 않은 개인 폴더·메모·일정은 계속 표시한다. 학기 기간을 판정할 수 없는 과목과 이전 학기 자료는 캐시에 보존한다. 학기 정보가 없는 이전 버전의 캐시는 다음 수강 목록 동기화에서 학기를 확인한다.
 
 ### 2.2 캘린더/완료 필터/변경 승인
 

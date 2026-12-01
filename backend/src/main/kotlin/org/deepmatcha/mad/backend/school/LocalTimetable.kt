@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.backend.school
 
+import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -7,7 +8,8 @@ import org.deepmatcha.mad.contract.*
 
 internal class LocalTimetable(private val store: SchoolStore) : TimetableRepository {
     override fun observeTimetableEntries() = store.state.map { state ->
-        state.planner.timetable.values.sortedWith(compareBy<TimetableEntry> { it.dayOfWeek }.thenBy { it.startTime }.thenBy { it.id })
+        val now = Instant.now()
+        state.planner.timetable.values.filter { state.isCurrentCourse(it.courseId, now) }.sortedWith(compareBy<TimetableEntry> { it.dayOfWeek }.thenBy { it.startTime }.thenBy { it.id })
     }.distinctUntilChanged()
 
     override suspend fun getTimetableEntry(entryId: String) = store.state.value.planner.timetable[entryId].orNotFound()

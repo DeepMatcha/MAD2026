@@ -31,19 +31,32 @@ internal data class SchoolState(
     val alerts: Map<String, PlannerAlert> = emptyMap(),
 )
 
+internal data class CourseTerm(val start: Instant, val end: Instant) {
+    operator fun contains(instant: Instant): Boolean = instant >= start && instant < end
+}
+
+internal fun SchoolState.isCurrentCourse(id: String?, now: Instant): Boolean {
+    val roster = activeCourseExternalIds ?: return true // Synthetic stores have no Canvas enrollment roster.
+    if (id == null) return true // An unfiled note, personal folder, or independent event.
+    val stored = courses[id] ?: return false
+    return stored.course.source.externalId in roster && stored.term?.contains(now) == true
+}
+
 internal fun SchoolState.isCourseSyncEnabled(course: Course): Boolean =
-    course.syncEnabled && (activeCourseExternalIds?.contains(course.source.externalId) != false)
+    course.syncEnabled && isCurrentCourse(course.id, Instant.now())
 
 internal data class SchoolCourseRecord(
     val externalId: String,
     val name: String,
     val url: String? = null,
     val remoteUpdatedAt: Instant? = null,
+    val term: CourseTerm? = null,
 )
 
 internal data class StoredCourse(
     val course: Course,
     val checkpoint: String? = null,
+    val term: CourseTerm? = null,
 )
 
 /** A present override with a null value clears the school description. */
