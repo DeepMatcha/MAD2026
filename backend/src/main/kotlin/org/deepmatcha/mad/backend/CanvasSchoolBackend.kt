@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.deepmatcha.mad.backend.notifications.PlannerAlarmReceiver
 import org.deepmatcha.mad.backend.ai.OnDeviceTextEngine
 import org.deepmatcha.mad.backend.school.SchoolStore
 import org.deepmatcha.mad.backend.school.canvas.CanvasClient
@@ -24,6 +25,8 @@ class CanvasSchoolBackend private constructor(
     private val source: CanvasSchoolSource,
     private val backend: SchoolBackend,
 ) : MadDependencies by backend {
+    internal fun dismissNotifications(context: Context) = PlannerAlarmReceiver.reconcile(context, store.namespace, emptyList())
+
     suspend fun refreshGoogleEvents(range: DateRange) = backend.refreshGoogleEvents(range)
     suspend fun refreshNotificationDelivery() = backend.refreshNotificationDelivery()
 

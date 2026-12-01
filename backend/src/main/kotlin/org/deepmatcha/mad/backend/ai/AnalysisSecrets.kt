@@ -15,12 +15,15 @@ internal interface AnalysisSecrets {
 }
 
 /** The store holds only authenticated ciphertext. The key stays in Android Keystore. */
-internal object AndroidAnalysisSecrets : AnalysisSecrets {
-    private const val KEYSTORE = "AndroidKeyStore"
-    private const val ALIAS = "org.deepmatcha.mad.analysis.v1"
-    private const val TRANSFORMATION = "AES/GCM/NoPadding"
-    private const val IV_BYTES = 12
-    private const val TAG_BITS = 128
+internal val AndroidAnalysisSecrets: AnalysisSecrets = AndroidKeystoreSecrets("org.deepmatcha.mad.analysis.v1")
+
+internal class AndroidKeystoreSecrets(private val alias: String) : AnalysisSecrets {
+    private companion object {
+        private const val KEYSTORE = "AndroidKeyStore"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val IV_BYTES = 12
+        private const val TAG_BITS = 128
+    }
 
     override fun seal(value: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -38,7 +41,7 @@ internal object AndroidAnalysisSecrets : AnalysisSecrets {
     override fun unseal(encrypted: String): String {
         val bytes = Base64.getDecoder().decode(encrypted)
         check(bytes.size >= IV_BYTES + TAG_BITS / 8)
-        val key = checkNotNull(keystore().getKey(ALIAS, null) as? SecretKey)
+        val key = checkNotNull(keystore().getKey(alias, null) as? SecretKey)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
         val plaintext = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
@@ -51,11 +54,11 @@ internal object AndroidAnalysisSecrets : AnalysisSecrets {
 
     @Synchronized
     private fun encryptionKey(): SecretKey {
-        val existing = keystore().getKey(ALIAS, null) as? SecretKey
+        val existing = keystore().getKey(alias, null) as? SecretKey
         if (existing != null) return existing
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE).run {
             init(
-                KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                     .setKeySize(256)

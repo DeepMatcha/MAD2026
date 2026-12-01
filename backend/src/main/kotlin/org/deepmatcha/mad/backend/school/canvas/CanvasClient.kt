@@ -25,18 +25,9 @@ internal class CanvasClient(
         val requested = parseUri(path)?.takeIf { !it.isAbsolute && it.rawAuthority == null }
             ?.let(CANVAS_ORIGIN::resolve)?.takeIf(::isCanvasApi)
             ?: return ApiResult.Failure(ApiErrorCode.INVALID_ARGUMENT, retryable = false)
-        val supplied = try {
-            credential()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return ApiResult.Failure(ApiErrorCode.INTERNAL, retryable = true)
-        }
-        if (supplied.isNullOrBlank()) {
-            return ApiResult.Failure(ApiErrorCode.UNAUTHENTICATED, retryable = false, detail = "canvas_credential_missing")
-        }
-        if (!BEARER_VALUE.matches(supplied)) {
-            return ApiResult.Failure(ApiErrorCode.UNAUTHENTICATED, retryable = false, detail = "canvas_credential_invalid")
+        val supplied = when (val result = bearer()) {
+            is ApiResult.Failure -> return result
+            is ApiResult.Success -> result.data
         }
 
         val seen = mutableSetOf<URI>()
@@ -46,18 +37,11 @@ internal class CanvasClient(
         while (page != null) {
             currentCoroutineContext().ensureActive()
             if (!seen.add(page)) return parseFailure()
-            val response = try {
-                transport.get(page, supplied)
-            } catch (_: IOException) {
-                return ApiResult.Failure(ApiErrorCode.NETWORK, retryable = true)
+            val response = when (val result = request(page, supplied)) {
+                is ApiResult.Failure -> return result
+                is ApiResult.Success -> result.data
             }
-            if (response.status != 200) return httpFailure(response.status)
-
-            val parsed = try {
-                STRICT_GSON.fromJson(response.body, JsonElement::class.java)
-            } catch (_: JsonParseException) {
-                return parseFailure()
-            }
+            val parsed = parse(response.body)
             if (parsed !is JsonArray) return parseFailure()
             for (entry in parsed) {
                 if (entry !is JsonObject) return parseFailure()
@@ -77,6 +61,55 @@ internal class CanvasClient(
         return ApiResult.Success(rows)
     }
 
+    /** Identifies the owner of this credential without retaining any profile fields. */
+    suspend fun accountId(): ApiResult<String> {
+        val supplied = when (val result = bearer()) {
+            is ApiResult.Failure -> return result
+            is ApiResult.Success -> result.data
+        }
+        val uri = CANVAS_ORIGIN.resolve("/api/v1/users/self/profile")
+        val response = when (val result = request(uri, supplied)) {
+            is ApiResult.Failure -> return result
+            is ApiResult.Success -> result.data
+        }
+        val id = (parse(response.body) as? JsonObject)?.get("id")
+        if (id == null || !id.isJsonPrimitive) return parseFailure()
+        val value = id.asString
+        return if (ACCOUNT_ID.matches(value)) ApiResult.Success(value) else parseFailure()
+    }
+
+    private suspend fun bearer(): ApiResult<String> {
+        val supplied = try {
+            credential()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return ApiResult.Failure(ApiErrorCode.INTERNAL, retryable = true)
+        }
+        if (supplied.isNullOrBlank()) {
+            return ApiResult.Failure(ApiErrorCode.UNAUTHENTICATED, retryable = false, detail = "canvas_credential_missing")
+        }
+        if (!BEARER_VALUE.matches(supplied)) {
+            return ApiResult.Failure(ApiErrorCode.UNAUTHENTICATED, retryable = false, detail = "canvas_credential_invalid")
+        }
+        return ApiResult.Success(supplied)
+    }
+
+    private suspend fun request(url: URI, token: String): ApiResult<CanvasResponse> {
+        val response = try {
+            transport.get(url, token)
+        } catch (_: IOException) {
+            return ApiResult.Failure(ApiErrorCode.NETWORK, retryable = true)
+        }
+        return if (response.status == 200) ApiResult.Success(response) else httpFailure(response.status)
+    }
+
+    private fun parse(body: String): JsonElement? = try {
+        STRICT_GSON.fromJson(body, JsonElement::class.java)
+    } catch (_: JsonParseException) {
+        null
+    }
+
     private fun httpFailure(status: Int): ApiResult.Failure = when (status) {
         401 -> ApiResult.Failure(ApiErrorCode.UNAUTHENTICATED, retryable = false, detail = "canvas_unauthorized")
         403 -> ApiResult.Failure(ApiErrorCode.FORBIDDEN, retryable = false)
@@ -89,6 +122,7 @@ internal class CanvasClient(
 
 internal const val CANVAS_WEB = "https://eclass3.cau.ac.kr"
 private val CANVAS_ORIGIN = URI.create(CANVAS_WEB)
+private val ACCOUNT_ID = Regex("[1-9][0-9]{0,19}")
 private val BEARER_VALUE = Regex("[A-Za-z0-9._~+/-]+=*")
 private val AUTH_QUERY_KEYS = setOf("access_token", "api_key", "oauth_token", "authorization", "token")
 private val STRICT_GSON = GsonBuilder().setStrictness(Strictness.STRICT).create()
