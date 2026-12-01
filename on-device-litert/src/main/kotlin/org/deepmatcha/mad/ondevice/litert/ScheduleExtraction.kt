@@ -37,7 +37,7 @@ internal suspend fun selectScheduleEvidence(
             }
             val pairs = parseLinePairs(selectLines(passage), rows.size)
                 ?: return ApiResult.Failure(ApiErrorCode.PARSE_FAILED, true, "schedule_selection")
-            for (pair in pairs) selected += rows[pair.first - 1].first..rows[pair.last - 1].last
+            for (pair in pairs) selected += groundedModelLines(text, rows, pair, title)
         }
         selected += explicitScheduleLines(text, sourceRows)
         // Merge overlapping selections from neighboring windows by source coordinates.
@@ -95,7 +95,7 @@ private fun scheduleWindows(text: String, rows: List<IntRange>): Sequence<List<I
     if (window.isNotEmpty()) yield(window.toList())
 }
 
-private fun scheduleRows(text: String): Sequence<IntRange> = sequence {
+internal fun scheduleRows(text: String): Sequence<IntRange> = sequence {
     var start = 0
     while (start < text.length) {
         if (text[start].isWhitespace()) {

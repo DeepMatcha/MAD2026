@@ -69,12 +69,10 @@ class ScheduleExtractionTest {
 
     @Test fun unbrokenUnicodeIsScannedExactlyIncludingLastCharacters() = runBlocking {
         val input = "안전😀".repeat(600) + "마지막"
-        val result = selectScheduleEvidence("제목", listOf("1쪽" to input)) { prompt ->
-            val numbered = rows(prompt)
-            assertFalse(numbered.any { '\uFFFD' in it })
-            "[[1,${numbered.size}]]"
-        }
-        assertEquals(ApiResult.Success(listOf(ScheduleEvidence("1쪽", input))), result)
+        val rows = scheduleRows(input).map(input::substring).toList()
+        assertTrue(rows.size > 1)
+        assertFalse(rows.any { '\uFFFD' in it })
+        assertEquals(input, rows.joinToString(""))
     }
 
     @Test fun replaysTabletSelectionAndRecoversIndependentDeadlineFromSamePdfPage() = runBlocking {
@@ -108,5 +106,26 @@ class ScheduleExtractionTest {
             assertEquals(text, expected, items.isNotEmpty())
             if (expected) assertEquals(text, items.single().quote)
         }
+    }
+
+    @Test fun replaysTabletOverselectionOfHistoryAndOrdinaryInstructions() = runBlocking {
+        val lines = listOf("측정 노트 읽는 법", "센서는 빛의 세기를 측정한다.", "그래프에는 단위를 적는다.",
+            "도표의 범례는 두 선의 차이를 설명한다.", "연구사 예시에 등장하는 1980 년은 관측 기법이 소개된 역사적 연도다.")
+        for (raw in listOf("[[1,1],[2,2],[3,3],[4,4],[5,5]]", "[[1,5]]")) {
+            assertEquals(ApiResult.Success(emptyList<ScheduleEvidence>()),
+                selectScheduleEvidence("측정 자료", listOf("1쪽" to lines.joinToString("\n"))) { raw })
+        }
+    }
+
+    @Test fun keepsRelativeRecurringAndChangedEventsButTrimsUnrelatedModelRows() = runBlocking {
+        val facts = listOf("예제 파일 제출은 다음 수업 시작 전까지입니다.", "3주차 실습", "매주 수요일",
+            "세미나는 취소되었습니다.", "발표 일시는 미정입니다.")
+        for (line in facts) {
+            val result = selectScheduleEvidence("안내", listOf("본문" to "그래프 설명.\n$line\n센서는 빛을 측정한다.")) { "[[1,3]]" }
+            assertEquals(ApiResult.Success(listOf(ScheduleEvidence("본문", line))), result)
+        }
+        val table = "교수 면담\n12월 8일 오후 1시"
+        assertEquals(ApiResult.Success(listOf(ScheduleEvidence("2쪽", table))),
+            selectScheduleEvidence("자료", listOf("2쪽" to table)) { "[[2,2]]" })
     }
 }
