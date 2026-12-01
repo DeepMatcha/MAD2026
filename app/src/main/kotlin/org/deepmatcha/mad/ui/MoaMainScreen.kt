@@ -33,7 +33,7 @@ import org.deepmatcha.mad.ui.weekly.WeeklyScreen
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun MoaMainScreen() {
+fun MoaMainScreen(isDemo: Boolean, onOpenAi: () -> Unit, onAccount: () -> Unit) {
     val context = LocalContext.current
     val dependencies = remember(context.applicationContext) {
         (context.applicationContext as MadApplication).dependencies
@@ -122,6 +122,9 @@ fun MoaMainScreen() {
             when (selectedTab) {
                 MoaTab.HOME -> {
                     HomeScreen(
+                        isDemo = isDemo,
+                        onSettingsClick = onAccount,
+                        onOpenAi = onOpenAi,
                         onTaskClick = { assignmentId ->
                             selectedAssignmentId = assignmentId
                         },

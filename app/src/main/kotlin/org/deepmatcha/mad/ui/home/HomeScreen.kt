@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -31,8 +32,9 @@ import java.time.ZoneId
 import org.deepmatcha.mad.contract.CalendarItem
 @Composable
 fun HomeScreen(
-    userName: String = "Serena",
-    onSettingsClick: () -> Unit = {},
+    isDemo: Boolean,
+    onOpenAi: () -> Unit,
+    onSettingsClick: () -> Unit,
     onTaskClick: (String) -> Unit = {},
     onLocalNoteClick: (String) -> Unit = {}
 ) {
@@ -165,7 +167,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = "Hi, $userName!",
+                        text = if (isDemo) "Hi, Serena!" else "나의 일정",
                         color = Color(0xFF171923),
                         fontSize = 27.sp,
                         fontWeight = FontWeight.Bold
@@ -179,6 +181,12 @@ fun HomeScreen(
                     )
                 }
 
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onSettingsClick) {
+                    Text(if (isDemo) "데모 계정" else "학교 계정")
+                }
+                TextButton(onClick = onOpenAi) { Text("자료 요약 · 에이전트") }
             }
         }
 

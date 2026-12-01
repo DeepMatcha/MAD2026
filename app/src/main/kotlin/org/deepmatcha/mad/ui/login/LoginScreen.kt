@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,19 +72,19 @@ private val InputLine = Color(0xFFE6E6EC)
 private val OnBlue = Color(0xFFF5F5F5)
 
 /**
- * 학교(LearningX) 계정 로그인.
- * 앱 자체 계정은 없고, 아이디와 비밀번호는 연결 계층에 넘기기만 한다.
+ * 예시 데이터 전용 로그인.
  *
  * @param onLoggedIn 로그인에 성공했을 때 부른다.
  */
 @Composable
 fun LoginScreen(
     onLoggedIn: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val dependencies = remember(context.applicationContext) {
-        (context.applicationContext as MadApplication).dependencies
+        (context.applicationContext as MadApplication).demoDependencies
     }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -140,6 +141,8 @@ fun LoginScreen(
                 .padding(start = 24.dp, end = 24.dp, top = 86.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(28.dp)
         ) {
+            TextButton(onClick = onBack) { Text("학교 계정 연결로 돌아가기") }
+
             // 로고
             Box(
                 modifier = Modifier
@@ -158,14 +161,14 @@ fun LoginScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "학교 계정으로 로그인",
+                    text = "데모 로그인",
                     color = Ink,
                     fontSize = 26.sp,
                     lineHeight = 38.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "LearningX에서 쓰는 아이디와 비밀번호를 입력해 주세요.",
+                    text = "예시 시간표와 과제를 둘러보려면 임의의 아이디와 비밀번호를 입력해 주세요.",
                     color = Mute,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
@@ -253,7 +256,7 @@ fun LoginScreen(
                             .size(14.dp)
                     )
                     Text(
-                        text = "비밀번호는 이 기기에만 저장되고 학교 로그인에만 쓰여요.",
+                        text = "데모에는 가상의 계정 정보를 사용하세요.",
                         color = Mute,
                         fontSize = 12.sp,
                         lineHeight = 16.sp
@@ -281,7 +284,7 @@ fun LoginScreen(
                     )
                 } else {
                     Text(
-                        text = "로그인",
+                        text = "데모 로그인",
                         color = OnBlue,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold

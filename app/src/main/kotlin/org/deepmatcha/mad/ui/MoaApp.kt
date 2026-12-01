@@ -1,52 +1,66 @@
 package org.deepmatcha.mad.ui
 
-import androidx.compose.foundation.background
+import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.flow.map
 import org.deepmatcha.mad.MadApplication
-import org.deepmatcha.mad.contract.AuthState
-import org.deepmatcha.mad.contract.Provider
+import org.deepmatcha.mad.SummaryActivity
 import org.deepmatcha.mad.ui.login.LoginScreen
+import org.deepmatcha.mad.ui.login.SchoolConnectionScreen
 
-/**
- * 앱의 첫 화면을 고른다.
- * 학교 계정이 연결되어 있으면 메인 화면을, 아니면 로그인 화면을 보여 준다.
- */
 @Composable
 fun MoaApp() {
     val context = LocalContext.current
-    val dependencies = remember(context.applicationContext) {
-        (context.applicationContext as MadApplication).dependencies
+    val app = context.applicationContext as MadApplication
+    val account by app.accountSession.state.collectAsState()
+    val inDemo by app.inDemo.collectAsState()
+    var demoLogin by rememberSaveable { mutableStateOf(false) }
+    var manageAccount by rememberSaveable { mutableStateOf(false) }
+    val openAi = { context.startActivity(Intent(context, SummaryActivity::class.java)) }
+
+    BackHandler(enabled = demoLogin || manageAccount) {
+        demoLogin = false
+        manageAccount = false
     }
-
-    // 연결 상태를 읽기 전에는 null. 그동안은 빈 화면을 두어 로그인 화면이 번쩍이지 않게 한다
-    val schoolConnected by remember(dependencies) {
-        dependencies.integrations.observeIntegrations().map { statuses ->
-            statuses.any {
-                it.provider == Provider.SCHOOL &&
-                    it.authState == AuthState.AUTHENTICATED
-            }
+    when {
+        account.restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
         }
-    }.collectAsState(initial = null)
-
-    when (schoolConnected) {
-        true -> MoaMainScreen()
-
-        // 로그인에 성공하면 연결 상태가 바뀌어 메인 화면으로 넘어간다
-        false -> LoginScreen(onLoggedIn = {})
-
-        null -> Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+        (account.backend != null || inDemo) && !manageAccount -> key(account.backend, inDemo) {
+            MoaMainScreen(
+                isDemo = inDemo && account.backend == null,
+                onOpenAi = openAi,
+                onAccount = { manageAccount = true }
+            )
+        }
+        demoLogin && account.backend == null && !inDemo -> LoginScreen(onLoggedIn = {
+            demoLogin = false
+            app.enterDemo()
+        }, onBack = { demoLogin = false })
+        else -> SchoolConnectionScreen(
+            app = app,
+            account = account,
+            inDemo = inDemo,
+            onDemoLogin = { demoLogin = true },
+            onOpenAi = openAi,
+            onBack = if (inDemo || account.backend != null) ({ manageAccount = false }) else null,
+            onExitDemo = {
+                manageAccount = false
+                app.exitDemo()
+            },
+            onAccountChanged = { manageAccount = false }
         )
     }
 }
