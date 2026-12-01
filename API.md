@@ -199,7 +199,19 @@
 | `CHATGPT_SUBSCRIPTION` | 공식 지원 시 ChatGPT 구독 연결 | 구독 추론 권한과 공식 OAuth 콜백·계정 동작 검증 전까지 `UNAVAILABLE` |
 | `DISABLED` | AI 사용 안 함 | 기본 모드. AI 호출 없이 기존 앱 기능 사용 |
 
-자료 요약 화면에서 사용자가 Gemma 4 E2B 또는 E4B를 선택하면 `GemmaModelStore.select(model)`이 모델을 다운로드하고 검증한 뒤 선택을 저장한다. `OnDeviceSummarizer(context).summarize(text)`는 선택된 모델로 한국어 요약을 반환한다. 이 경로는 사용자 요청 시 실행하며 일정·과제 후보를 만드는 `AnalysisService`와 별도로 사용할 수 있다. 상태·다운로드 용량·실패 처리와 호출 예제는 [기기 내 AI 모듈](on-device-litert/README.md)에 있다.
+자료 요약 화면에서 Gemma 4 E4B 다운로드를 선택하면 `GemmaModelStore.select(GemmaModel.E4B)`가 모델을 받고 검증한다. `OnDeviceSummarizer(context).summarize(text)`는 검증한 E4B 파일로 한국어 요약을 반환한다. 호출 예제와 다운로드 오류는 [기기 내 AI 모듈](on-device-litert/README.md)에 있다.
+
+사용자가 직접 시작하는 개인 서버 작업은 Android 백엔드의 `PersonalAiWorkspace(context)`를 이용한다. 설정과 작업은 `AnalysisService`의 일정·과제 후보 생성과 별개다.
+
+| 함수 | 결과 |
+| --- | --- |
+| `settings()` | 서버 주소·선택 모델·키 저장 여부 |
+| `save(baseUrl, modelId, apiKey)` | `ApiResult<PersonalAiSettings>`. 빈 키는 키 제거, null은 같은 주소의 저장된 키 유지 |
+| `testConnection()` | `ApiResult<ConnectionTestResult>`. 서버 모델 목록 및 지정 모델 확인 |
+| `summarize(source)` | `ApiResult<String>`. 저장된 서버의 한국어 요약 |
+| `crawl(startUrl, goal, reader)` | `ApiResult<CrawlResult>`. 답변과 실제로 읽은 페이지 주소. Android의 `WebViewPageReader(context)`를 전달 |
+
+요약과 크롤링은 `/v1/chat/completions`를 사용한다. 크롤링에는 도구 호출을 지원하는 모델이 필요하다. [화면과 서버 연결](docs/on-device-summary.md)
 
 ChatGPT 구독의 계정 연결, 이용 권한·모델 조회와 연결 해제 API는 공식 OAuth 연동을 검증할 때 추가한다.
 

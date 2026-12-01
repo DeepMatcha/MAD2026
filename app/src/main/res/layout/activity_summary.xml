@@ -5,27 +5,75 @@
         android:orientation="vertical" android:padding="20dp" android:focusableInTouchMode="true">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/summary_title" android:textAppearance="?android:attr/textAppearanceLarge" />
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="18dp" android:text="@string/model_choice" />
-        <RadioGroup android:id="@+id/model_choices" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <RadioButton android:id="@+id/choice_e2b" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <RadioButton android:id="@+id/choice_e4b" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <RadioGroup android:id="@+id/ai_modes" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="12dp">
+            <RadioButton android:id="@+id/mode_device" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="@string/mode_device" android:checked="true" />
+            <RadioButton android:id="@+id/mode_server" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="@string/mode_server" />
+            <RadioButton android:id="@+id/mode_crawl" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="@string/mode_crawl" />
         </RadioGroup>
-        <Button android:id="@+id/use_model" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-        <TextView android:id="@+id/model_status" android:layout_width="match_parent" android:layout_height="wrap_content" />
-        <ProgressBar android:id="@+id/download_progress" style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
-        <Button android:id="@+id/cancel_download" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/cancel_download" android:visibility="gone" />
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:labelFor="@id/source_text" android:text="@string/source_label"/>
-        <Button android:id="@+id/pick_source" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/pick_source" />
-        <EditText android:id="@+id/source_text" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minLines="4" android:gravity="top|start" android:inputType="textMultiLine" android:saveEnabled="false"
-            android:hint="@string/source_hint" />
+        <LinearLayout android:id="@+id/device_config" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/model_size" android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <Button android:id="@+id/use_model" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <TextView android:id="@+id/model_status" android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <ProgressBar android:id="@+id/download_progress" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
+            <Button android:id="@+id/cancel_download" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/cancel_download" android:visibility="gone" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/server_config" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/server_notice" />
+            <EditText android:id="@+id/server_url" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:inputType="textUri" android:singleLine="true"
+                android:hint="@string/server_url" android:maxLength="2048" />
+            <EditText android:id="@+id/server_model" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:inputType="textNoSuggestions"
+                android:singleLine="true" android:maxLength="200" android:hint="@string/server_model" />
+            <EditText android:id="@+id/server_key" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:inputType="textPassword"
+                android:singleLine="true" android:saveEnabled="false" android:maxLength="2048"
+                android:hint="@string/server_key" />
+            <CheckBox android:id="@+id/remove_server_key" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="@string/remove_server_key" android:visibility="gone" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button android:id="@+id/save_server" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="@string/save_server" />
+                <Button android:id="@+id/test_server" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="@string/test_server" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/summary_input" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp" android:labelFor="@id/source_text" android:text="@string/source_label"/>
+            <Button android:id="@+id/pick_source" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/pick_source" />
+            <EditText android:id="@+id/source_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minLines="4" android:gravity="top|start" android:inputType="textMultiLine" android:saveEnabled="false"
+                android:hint="@string/source_hint" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/crawl_input" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/crawl_notice" />
+            <EditText android:id="@+id/crawl_url" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:inputType="textUri" android:singleLine="true"
+                android:saveEnabled="false" android:maxLength="2048" android:hint="@string/crawl_url" />
+            <EditText android:id="@+id/crawl_goal" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:inputType="textMultiLine" android:minLines="2"
+                android:saveEnabled="false" android:maxLength="2000" android:hint="@string/crawl_goal" />
+        </LinearLayout>
         <Button android:id="@+id/summarize" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="@string/summarize" />
+        <Button android:id="@+id/cancel_generation" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="@android:string/cancel" android:visibility="gone" />
         <TextView android:id="@+id/feedback" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:accessibilityLiveRegion="polite" />
         <TextView android:id="@+id/answer" android:layout_width="match_parent" android:layout_height="wrap_content"
