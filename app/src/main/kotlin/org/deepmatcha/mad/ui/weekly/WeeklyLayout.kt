@@ -136,7 +136,9 @@ internal data class WeekLayout(
     val timed: List<List<TimedBlock>>,
     val allDay: List<AllDayBlock>,
     // 종일 칸에 다 못 넣은 항목 수 (요일별)
-    val allDayOverflow: List<Int>
+    val allDayOverflow: List<Int>,
+    // 요일별 종일 항목 전체. 다 못 넣은 날을 눌러 펼칠 때 쓴다
+    val allDayByDay: List<List<AllDayBlock>>
 )
 
 /**
@@ -222,7 +224,8 @@ internal fun buildWeekLayout(
     return WeekLayout(
         timed = timedByDay.map { assignColumns(it) },
         allDay = allDay,
-        allDayOverflow = overflow
+        allDayOverflow = overflow,
+        allDayByDay = groupAllDayByDay(allDayCandidates)
     )
 }
 
@@ -315,6 +318,21 @@ private fun assignColumns(blocks: List<TimedBlock>): List<TimedBlock> {
     flush()
 
     return result
+}
+
+/**
+ * 요일별 종일 항목 전체. 마감을 먼저(끝나지 않은 것부터), 여러 날 일정을 그 뒤에 둔다.
+ * 여러 날 일정은 걸쳐 있는 모든 요일에 들어간다.
+ */
+private fun groupAllDayByDay(
+    candidates: List<AllDayBlock>
+): List<List<AllDayBlock>> = List(7) { day ->
+    candidates
+        .filter { day in it.startDay..it.endDay }
+        .sortedWith(
+            compareByDescending<AllDayBlock> { it.isDeadline }
+                .thenBy { it.item.completed == true }
+        )
 }
 
 /**

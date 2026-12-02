@@ -162,7 +162,7 @@ fun NoteEditorScreen(
             IconButton(onClick = onBackClick) {
                 Icon(
                     imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "뒤로 가기",
+                    contentDescription = "Back",
                     tint = EditorText,
                     modifier = Modifier.size(27.dp)
                 )
@@ -253,7 +253,7 @@ fun NoteEditorScreen(
                             } else {
                                 Icons.Default.KeyboardArrowDown
                             },
-                            contentDescription = "폴더 선택",
+                            contentDescription = "Choose folder",
                             tint = EditorText
                         )
                     }
@@ -343,7 +343,7 @@ fun NoteEditorScreen(
                             } else {
                                 Icons.Default.KeyboardArrowDown
                             },
-                            contentDescription = "날짜 선택",
+                            contentDescription = "Choose date",
                             tint = EditorText
                         )
                     }
@@ -388,7 +388,7 @@ fun NoteEditorScreen(
                                     )
 
                                     Text(
-                                        text = "날짜 선택 해제",
+                                        text = "Clear date",
                                         color = MoaBlue,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -491,12 +491,12 @@ fun NoteEditorScreen(
             onClick = {
                 when {
                     title.isBlank() -> {
-                        errorMessage = "제목을 입력해 주세요."
+                        errorMessage = "Enter a title."
                     }
 
                     selectedFolderId != null &&
                             selectedFolder == null -> {
-                        errorMessage = "폴더 정보를 불러오고 있어요."
+                        errorMessage = "Loading folders…"
                     }
 
                     !isSaving -> {
@@ -531,12 +531,12 @@ fun NoteEditorScreen(
 
                                     is ApiResult.Failure -> {
                                         errorMessage =
-                                            "노트를 저장하지 못했어요."
+                                            "Couldn't save the note."
                                     }
                                 }
                             } catch (e: Exception) {
                                 errorMessage =
-                                    "노트를 저장하지 못했어요."
+                                    "Couldn't save the note."
                             } finally {
                                 isSaving = false
                             }
@@ -656,8 +656,8 @@ private fun NoteInlineCalendar(
             Text(
                 text = firstDay.format(
                     DateTimeFormatter.ofPattern(
-                        "yyyy년 M월",
-                        Locale.KOREAN
+                        "MMMM yyyy",
+                        Locale.ENGLISH
                     )
                 ),
                 modifier = Modifier.weight(1f),
@@ -672,7 +672,7 @@ private fun NoteInlineCalendar(
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowLeft,
-                    contentDescription = "이전 달"
+                    contentDescription = "Previous month"
                 )
             }
 
@@ -682,7 +682,7 @@ private fun NoteInlineCalendar(
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowRight,
-                    contentDescription = "다음 달"
+                    contentDescription = "Next month"
                 )
             }
         }

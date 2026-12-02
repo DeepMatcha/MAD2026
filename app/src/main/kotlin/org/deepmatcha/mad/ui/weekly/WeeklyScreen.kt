@@ -78,9 +78,9 @@ private val LegendText = Color(0xFF8A8A99)
 
 /** 필터에서 고르는 일정 종류 */
 private enum class WeeklyFilter(val label: String) {
-    CLASS("수업"),
-    DEADLINE("과제 마감"),
-    EVENT("일정")
+    CLASS("Class"),
+    DEADLINE("Deadline"),
+    EVENT("Event")
 }
 
 private fun CalendarItem.filterCategory(): WeeklyFilter = when (kind) {
@@ -205,7 +205,7 @@ fun WeeklyScreen(
                             } else {
                                 Icons.Filled.KeyboardArrowDown
                             },
-                            contentDescription = "달력에서 주 고르기",
+                            contentDescription = "Pick a week from the calendar",
                             tint = WeeklyInk,
                             modifier = Modifier.size(20.dp)
                         )
@@ -246,7 +246,7 @@ fun WeeklyScreen(
                 // 시간표 등록
                 HeaderButton(
                     icon = Icons.Filled.Add,
-                    description = "시간표 등록",
+                    description = "Set up timetable",
                     active = false,
                     onClick = onRegisterClick
                 )
@@ -256,7 +256,7 @@ fun WeeklyScreen(
                 // 오늘이 있는 주로 이동
                 HeaderButton(
                     icon = Icons.Outlined.Today,
-                    description = "오늘로 이동",
+                    description = "Go to today",
                     active = false,
                     onClick = {
                         weekStartEpochDay = thisWeekStart.toEpochDay()
@@ -270,7 +270,7 @@ fun WeeklyScreen(
                 Box {
                     HeaderButton(
                         icon = Icons.Outlined.Tune,
-                        description = "일정 종류 필터",
+                        description = "Filter by type",
                         active = filterActive,
                         onClick = { filterMenuOpen = true }
                     )
@@ -416,7 +416,7 @@ private fun WeekNavigator(
     ) {
         WeekArrow(
             icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-            description = "이전 주",
+            description = "Previous week",
             onClick = onPrevious
         )
 
@@ -432,7 +432,7 @@ private fun WeekNavigator(
 
         WeekArrow(
             icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            description = "다음 주",
+            description = "Next week",
             onClick = onNext
         )
     }
@@ -473,7 +473,7 @@ private fun WeeklyLegend() {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LegendItem(label = "수업") {
+        LegendItem(label = "Class") {
             Box(
                 modifier = Modifier
                     .size(14.dp)
@@ -482,7 +482,7 @@ private fun WeeklyLegend() {
             )
         }
 
-        LegendItem(label = "온라인") {
+        LegendItem(label = "Online") {
             Box(
                 modifier = Modifier
                     .size(14.dp)
@@ -492,7 +492,7 @@ private fun WeeklyLegend() {
             )
         }
 
-        LegendItem(label = "휴강") {
+        LegendItem(label = "Cancelled") {
             Box(
                 modifier = Modifier
                     .size(14.dp)
@@ -510,7 +510,7 @@ private fun WeeklyLegend() {
             }
         }
 
-        LegendItem(label = "마감 (아래 선 = 마감 시각)") {
+        LegendItem(label = "Due (bottom line = due time)") {
             Box(
                 modifier = Modifier
                     .width(14.dp)

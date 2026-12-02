@@ -220,20 +220,20 @@ fun HomeScreen(
         item(key = "school-summary-$selectedDate") {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
-                    text = "${selectedDate.monthValue}월 ${selectedDate.dayOfMonth}일 · 학교 과제 현황",
+                    text = "${selectedDate.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)} ${selectedDate.dayOfMonth} · School assignments",
                     color = Color(0xFF171923),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeSummaryMetric("전체", workSummary.total, Modifier.weight(1f))
+                    HomeSummaryMetric("Total", workSummary.total, Modifier.weight(1f))
                     HomeSummaryMetric(
-                        "완료", workSummary.completed, Modifier.weight(1f),
+                        "Done", workSummary.completed, Modifier.weight(1f),
                         valueColor = Color(0xFF24804B),
                         cardColor = Color(0xFFEAF7EF)
                     )
                     HomeSummaryMetric(
-                        "남은 일", workSummary.remaining, Modifier.weight(1f),
+                        "Left", workSummary.remaining, Modifier.weight(1f),
                         valueColor = Color(0xFFD64545),
                         cardColor = Color(0xFFFDECEC)
                     )
@@ -254,7 +254,7 @@ fun HomeScreen(
         if (!hasAnyTask) {
             item {
                 Text(
-                    text = "선택한 날짜 이후 예정된 일정이 없어요.",
+                    text = "Nothing scheduled after this date.",
                     color = Color(0xFF9297A2),
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 28.dp)
@@ -273,13 +273,13 @@ fun HomeScreen(
                         id = item.id,
                         title = item.title,
                         subtitle = if (item.id in localNoteIds) {
-                            localNotesById[item.id]?.folderId?.let { folderNames[it] } ?: "노트"
+                            localNotesById[item.id]?.folderId?.let { folderNames[it] } ?: "Notes"
                         } else {
                             courseNames[item.courseId]
                                 ?: when (item.kind) {
-                                    CalendarKind.EVENT -> "개인 일정"
-                                    CalendarKind.LECTURE -> "강의"
-                                    else -> "과제"
+                                    CalendarKind.EVENT -> "Personal"
+                                    CalendarKind.LECTURE -> "Lecture"
+                                    else -> "Assignment"
                                 }
                         },
                         completed = item.completed == true,
@@ -346,7 +346,7 @@ fun HomeScreen(
                                     }
 
                                     errorMessage = if (failed) {
-                                        "완료 상태를 변경하지 못했어요."
+                                        "Couldn't update the completion status."
                                     } else {
                                         null
                                     }

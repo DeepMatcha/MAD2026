@@ -43,25 +43,25 @@ internal class DemoFixtures(val today: LocalDate) {
     val partial = SyncStatus(SyncState.PARTIAL_SUCCESS, checkedAt, checkedAt, ApiErrorCode.SOURCE_UNAVAILABLE)
 
     private val androidCourse = Course(
-        id("course-android"), "모바일 앱 개발", schoolSource("courses/10"), true, successful,
+        id("course-android"), "Mobile App Development", schoolSource("courses/10"), true, successful,
     )
     private val dataCourse = Course(
-        id("course-data"), "데이터베이스", schoolSource("courses/20"), true, unavailable,
+        id("course-data"), "Database", schoolSource("courses/20"), true, unavailable,
     )
     private val oopCourse = Course(
-        id("course-oop"), "객체지향 프로그래밍", schoolSource("courses/30"), true, successful,
+        id("course-oop"), "Object-Oriented Programming", schoolSource("courses/30"), true, successful,
     )
     private val miningCourse = Course(
-        id("course-mining"), "텍스트 마이닝", schoolSource("courses/40"), true, successful,
+        id("course-mining"), "Text Mining", schoolSource("courses/40"), true, successful,
     )
     private val securityCourse = Course(
-        id("course-security"), "정보보안", schoolSource("courses/50"), true, successful,
+        id("course-security"), "Information Security", schoolSource("courses/50"), true, successful,
     )
     private val mathCourse = Course(
-        id("course-math"), "이산수학", schoolSource("courses/60"), true, successful,
+        id("course-math"), "Discrete Mathematics", schoolSource("courses/60"), true, successful,
     )
     private val capstoneCourse = Course(
-        id("course-capstone"), "캡스톤 디자인", schoolSource("courses/70"), true, successful,
+        id("course-capstone"), "Capstone Design", schoolSource("courses/70"), true, successful,
     )
     val courses = listOf(
         androidCourse, dataCourse, oopCourse, miningCourse, securityCourse, mathCourse, capstoneCourse,
@@ -146,10 +146,10 @@ internal class DemoFixtures(val today: LocalDate) {
         Assignment(
             id = id("assignment-android"),
             courseId = androidCourse.id,
-            title = "앱 시제품 제출",
-            description = "시제품과 실행 방법을 제출합니다.",
+            title = "App Prototype Submission",
+            description = "Submit the prototype and instructions for running it.",
             submissionFormat = "ZIP",
-            submissionMethod = "eClass 과제 제출",
+            submissionMethod = "eClass assignment submission",
             gradingCriteria = null,
             availableAt = KstMoment(today.minusDays(2), LocalTime.of(9, 0)),
             dueAt = KstMoment(today.plusDays(2), LocalTime.of(18, 0)),
@@ -161,7 +161,7 @@ internal class DemoFixtures(val today: LocalDate) {
         Assignment(
             id = id("assignment-data"),
             courseId = dataCourse.id,
-            title = "SQL 연습 문제",
+            title = "SQL Practice Problems",
             description = null,
             submissionFormat = null,
             submissionMethod = null,
@@ -174,26 +174,26 @@ internal class DemoFixtures(val today: LocalDate) {
             source = schoolSource("courses/20/assignments/2"),
         ),
         // 수업 시간과 겹치는 마감 (칸을 절반씩 나누는 경우)
-        weeklyAssignment("db-homework", dataCourse, "DB 과제", DayOfWeek.MONDAY, LocalTime.of(11, 45)),
+        weeklyAssignment("db-homework", dataCourse, "DB Assignment", DayOfWeek.MONDAY, LocalTime.of(11, 45)),
         weeklyAssignment("lab7", androidCourse, "Lab 7", DayOfWeek.FRIDAY, LocalTime.of(13, 30)),
         // 시각이 있는 마감
-        weeklyAssignment("oop-homework", oopCourse, "OOP 과제", DayOfWeek.TUESDAY, LocalTime.of(13, 0)),
-        weeklyAssignment("tm-report", miningCourse, "TM 리포트", DayOfWeek.WEDNESDAY, LocalTime.of(15, 0)),
-        weeklyAssignment("security-quiz", securityCourse, "보안 퀴즈", DayOfWeek.THURSDAY, LocalTime.of(13, 30)),
-        weeklyAssignment("security-homework", securityCourse, "보안 과제", DayOfWeek.THURSDAY, LocalTime.of(23, 59)),
-        weeklyAssignment("capstone-report", capstoneCourse, "캡스톤 중간 보고", DayOfWeek.SATURDAY, LocalTime.of(20, 0)),
-        weeklyAssignment("tm-quiz", miningCourse, "TM 퀴즈", DayOfWeek.SUNDAY, LocalTime.of(22, 0)),
+        weeklyAssignment("oop-homework", oopCourse, "OOP Assignment", DayOfWeek.TUESDAY, LocalTime.of(13, 0)),
+        weeklyAssignment("tm-report", miningCourse, "TM Report", DayOfWeek.WEDNESDAY, LocalTime.of(15, 0)),
+        weeklyAssignment("security-quiz", securityCourse, "Security Quiz", DayOfWeek.THURSDAY, LocalTime.of(13, 30)),
+        weeklyAssignment("security-homework", securityCourse, "Security Assignment", DayOfWeek.THURSDAY, LocalTime.of(23, 59)),
+        weeklyAssignment("capstone-report", capstoneCourse, "Capstone Midterm Report", DayOfWeek.SATURDAY, LocalTime.of(20, 0)),
+        weeklyAssignment("tm-quiz", miningCourse, "TM Quiz", DayOfWeek.SUNDAY, LocalTime.of(22, 0)),
         // 날짜만 있는 마감 (종일 칸)
-        weeklyAssignment("dm-homework", mathCourse, "DM 과제", DayOfWeek.WEDNESDAY, null),
-        weeklyAssignment("oop-lab-report", oopCourse, "OOP 실습 보고서", DayOfWeek.FRIDAY, null),
+        weeklyAssignment("dm-homework", mathCourse, "DM Assignment", DayOfWeek.WEDNESDAY, null),
+        weeklyAssignment("oop-lab-report", oopCourse, "OOP Lab Report", DayOfWeek.FRIDAY, null),
     )
 
     private val notice = Resource(
         id = id("notice-android"),
         courseId = androidCourse.id,
         kind = ResourceKind.NOTICE,
-        title = "다음 발표 조 편성 안내",
-        contentText = "발표용 조 편성은 다음 수업에서 안내합니다.",
+        title = "Presentation Group Assignments",
+        contentText = "Presentation groups will be announced in the next class.",
         source = schoolSource("courses/10/announcements/3"),
         fileInfo = null,
     )
@@ -209,8 +209,8 @@ internal class DemoFixtures(val today: LocalDate) {
             kind = NoteKind.LOCAL,
             courseId = null,
             folderId = null,
-            title = "발표 자료 준비",
-            body = "실행 화면을 캡처하고 조원에게 공유하기.",
+            title = "Prepare presentation slides",
+            body = "Capture the app screens and share them with the team.",
             dateAt = null,
             completed = false,
             hidden = false,
@@ -234,44 +234,44 @@ internal class DemoFixtures(val today: LocalDate) {
 
     val timetable = listOf(
         TimetableEntry(
-            id("weekend-entry"), androidCourse.id, "모바일 앱 개발 실습",
-            DayOfWeek.SATURDAY, LocalTime.of(10, 0), LocalTime.of(12, 0), "실습실 302", null, null,
+            id("weekend-entry"), androidCourse.id, "Mobile App Development Lab",
+            DayOfWeek.SATURDAY, LocalTime.of(10, 0), LocalTime.of(12, 0), "Lab 302", null, null,
         ),
         TimetableEntry(
-            id("weekend-overlap"), null, "팀 과제 실습",
+            id("weekend-overlap"), null, "Team Project Lab",
             DayOfWeek.SATURDAY, LocalTime.of(11, 0), LocalTime.of(13, 0), null, null, null,
         ),
         TimetableEntry(
-            id("class-data"), dataCourse.id, "데이터베이스",
-            DayOfWeek.MONDAY, LocalTime.of(10, 0), LocalTime.of(12, 0), "공학관 301", null, null,
+            id("class-data"), dataCourse.id, "Database",
+            DayOfWeek.MONDAY, LocalTime.of(10, 0), LocalTime.of(12, 0), "Engineering Hall 301", null, null,
         ),
         TimetableEntry(
-            id("class-math"), mathCourse.id, "이산수학",
-            DayOfWeek.MONDAY, LocalTime.of(16, 0), LocalTime.of(17, 30), "자연관 210", null, null,
+            id("class-math"), mathCourse.id, "Discrete Mathematics",
+            DayOfWeek.MONDAY, LocalTime.of(16, 0), LocalTime.of(17, 30), "Science Hall 210", null, null,
         ),
         TimetableEntry(
-            id("class-oop"), oopCourse.id, "객체지향 프로그래밍",
-            DayOfWeek.TUESDAY, LocalTime.of(13, 0), LocalTime.of(15, 0), "공학관 105", null, null,
+            id("class-oop"), oopCourse.id, "Object-Oriented Programming",
+            DayOfWeek.TUESDAY, LocalTime.of(13, 0), LocalTime.of(15, 0), "Engineering Hall 105", null, null,
         ),
         TimetableEntry(
-            id("class-mining"), miningCourse.id, "텍스트 마이닝",
-            DayOfWeek.WEDNESDAY, LocalTime.of(9, 0), LocalTime.of(11, 0), "공학관 412", null, null,
+            id("class-mining"), miningCourse.id, "Text Mining",
+            DayOfWeek.WEDNESDAY, LocalTime.of(9, 0), LocalTime.of(11, 0), "Engineering Hall 412", null, null,
         ),
         TimetableEntry(
-            id("class-capstone"), capstoneCourse.id, "캡스톤 디자인",
-            DayOfWeek.WEDNESDAY, LocalTime.of(18, 30), LocalTime.of(20, 0), "창의관 201", null, null,
+            id("class-capstone"), capstoneCourse.id, "Capstone Design",
+            DayOfWeek.WEDNESDAY, LocalTime.of(18, 30), LocalTime.of(20, 0), "Innovation Hall 201", null, null,
         ),
         TimetableEntry(
-            id("class-security"), securityCourse.id, "정보보안",
-            DayOfWeek.THURSDAY, LocalTime.of(10, 0), LocalTime.of(12, 0), "공학관 220", null, null,
+            id("class-security"), securityCourse.id, "Information Security",
+            DayOfWeek.THURSDAY, LocalTime.of(10, 0), LocalTime.of(12, 0), "Engineering Hall 220", null, null,
         ),
         TimetableEntry(
-            id("class-data-lab"), dataCourse.id, "데이터베이스 실습",
-            DayOfWeek.THURSDAY, LocalTime.of(16, 0), LocalTime.of(17, 30), "실습실 204", null, null,
+            id("class-data-lab"), dataCourse.id, "Database Lab",
+            DayOfWeek.THURSDAY, LocalTime.of(16, 0), LocalTime.of(17, 30), "Lab 204", null, null,
         ),
         TimetableEntry(
-            id("class-android"), androidCourse.id, "모바일 앱 개발",
-            DayOfWeek.FRIDAY, LocalTime.of(13, 0), LocalTime.of(15, 0), "공학관 301", null, null,
+            id("class-android"), androidCourse.id, "Mobile App Development",
+            DayOfWeek.FRIDAY, LocalTime.of(13, 0), LocalTime.of(15, 0), "Engineering Hall 301", null, null,
         ),
     )
 
@@ -279,7 +279,7 @@ internal class DemoFixtures(val today: LocalDate) {
         id = id("lecture-online"),
         origin = Origin.SCHOOL,
         kind = CalendarKind.LECTURE,
-        title = "데이터베이스 강의",
+        title = "Database Lecture",
         description = null,
         startAt = KstMoment(today, LocalTime.of(14, 0)),
         endAt = KstMoment(today, LocalTime.of(15, 0)),
@@ -296,7 +296,7 @@ internal class DemoFixtures(val today: LocalDate) {
         id = id("google-study"),
         origin = Origin.GOOGLE,
         kind = CalendarKind.EVENT,
-        title = "스터디",
+        title = "Study Group",
         description = null,
         startAt = KstMoment(today.plusDays(1), LocalTime.of(17, 0)),
         endAt = KstMoment(today.plusDays(1), LocalTime.of(18, 0)),
@@ -314,16 +314,16 @@ internal class DemoFixtures(val today: LocalDate) {
         googleEvent,
         // 온라인 전환과 휴강
         weeklyLecture(
-            "security-online", securityCourse, "정보보안 보강",
+            "security-online", securityCourse, "Information Security Makeup Class",
             DayOfWeek.TUESDAY, LocalTime.of(9, 30), LocalTime.of(11, 30), ClassMode.ONLINE,
         ),
         weeklyLecture(
-            "math-cancelled", mathCourse, "이산수학 보강",
+            "math-cancelled", mathCourse, "Discrete Mathematics Makeup Class",
             DayOfWeek.FRIDAY, LocalTime.of(9, 0), LocalTime.of(10, 30), ClassMode.CANCELLED,
         ),
         // 여러 날에 걸친 일정 (종일 칸의 막대)
-        weeklyEvent("midterm", "중간고사 기간", DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
-        weeklyEvent("festival", "학교 축제", DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+        weeklyEvent("midterm", "Midterm Exam Period", DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
+        weeklyEvent("festival", "School Festival", DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
         weeklyEvent("mt", "MT", DayOfWeek.SATURDAY, DayOfWeek.SUNDAY),
     )
 
@@ -335,7 +335,7 @@ internal class DemoFixtures(val today: LocalDate) {
     val evidence = Evidence(notice.source.url, notice.contentText, null, null)
     val candidate = ExtractedItem(
         kind = ExtractedKind.EVENT,
-        title = "발표 조 편성",
+        title = "Presentation Groups",
         description = null,
         submissionFormat = null,
         submissionMethod = null,

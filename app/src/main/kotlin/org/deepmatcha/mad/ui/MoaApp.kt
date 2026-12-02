@@ -53,10 +53,10 @@ fun MoaApp() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text("로컬 데이터를 불러오지 못했어요.")
+            Text("Couldn't load local data.")
             Spacer(Modifier.height(16.dp))
             Button(onClick = app::retryLocalBackend) {
-                Text("다시 시도")
+                Text("Try again")
             }
         }
 
