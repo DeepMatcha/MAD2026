@@ -4,6 +4,8 @@ import org.deepmatcha.mad.contract.NoteKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,6 +22,7 @@ import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.CalendarItemPatch
 import org.deepmatcha.mad.contract.CalendarKind
 import org.deepmatcha.mad.contract.DateRange
+import org.deepmatcha.mad.contract.WorkSummary
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
 import org.deepmatcha.mad.ui.components.Calendar
@@ -81,6 +84,15 @@ fun HomeScreen(
         )
     }.collectAsState(initial = emptyList())
 
+    // WorkSummary is the backend's authoritative SCHOOL ASSIGNMENT summary.
+    // Notes and personal events do not count toward these four figures.
+    val summaryRange = remember(selectedDate) {
+        DateRange(selectedDate, selectedDate)
+    }
+    val workSummary by remember(dependencies, summaryRange) {
+        dependencies.calendar.observeWorkSummary(summaryRange)
+    }.collectAsState(initial = WorkSummary(0, 0, 0, 0))
+
     // Notes are observed only to identify projected local notes and their folders.
     // Home does NOT create separate CalendarItems or duplicate calendar entries.
     val notes by remember(dependencies) {
@@ -100,8 +112,33 @@ fun HomeScreen(
     }.toSet()
 
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    var scrollAfterDateSelection by remember { mutableStateOf(false) }
+
+    // The list starts at the selected date, so the first group is either that
+    // day's tasks or the nearest upcoming date when the chosen day is empty.
+    val displayedItems = homeItems
+        .filter { it.startAt.date >= selectedDate }
+        .sortedWith(compareBy({ it.startAt.date }, { it.startAt.time }))
+    val dates = displayedItems.map { it.startAt.date }.distinct()
+    val hasAnyTask = displayedItems.isNotEmpty()
+
+    LaunchedEffect(selectedDate, hasAnyTask, scrollAfterDateSelection) {
+        if (scrollAfterDateSelection) {
+            // Header (0), Calendar (1), School task summary (2), optional error (3).
+            // Scroll directly to the first applicable date section.
+            val itemIndex = if (hasAnyTask) {
+                3 + (if (errorMessage != null) 1 else 0)
+            } else {
+                2
+            }
+            listState.animateScrollToItem(itemIndex)
+            scrollAfterDateSelection = false
+        }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFF8F9FB)),
@@ -152,6 +189,7 @@ fun HomeScreen(
                 expanded = isMonthExpanded,
                 onDateSelected = { date ->
                     selectedEpochDay = date.toEpochDay()
+                    scrollAfterDateSelection = true
                 },
                 onExpandedChange = {
                     isMonthExpanded = !isMonthExpanded
@@ -163,6 +201,7 @@ fun HomeScreen(
                         selectedDate.minusWeeks(1)
                     }
                     selectedEpochDay = newDate.toEpochDay()
+                    scrollAfterDateSelection = true
                 },
                 onNext = {
                     val newDate = if (isMonthExpanded) {
@@ -171,8 +210,35 @@ fun HomeScreen(
                         selectedDate.plusWeeks(1)
                     }
                     selectedEpochDay = newDate.toEpochDay()
+                    scrollAfterDateSelection = true
                 }
             )
+        }
+
+        // Explicitly labelled as SCHOOL assignments: the repository's
+        // WorkSummary does not include personal notes or calendar events.
+        item(key = "school-summary-$selectedDate") {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(
+                    text = "${selectedDate.monthValue}월 ${selectedDate.dayOfMonth}일 · 학교 과제 현황",
+                    color = Color(0xFF171923),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeSummaryMetric("전체", workSummary.total, Modifier.weight(1f))
+                    HomeSummaryMetric(
+                        "완료", workSummary.completed, Modifier.weight(1f),
+                        valueColor = Color(0xFF24804B),
+                        cardColor = Color(0xFFEAF7EF)
+                    )
+                    HomeSummaryMetric(
+                        "남은 일", workSummary.remaining, Modifier.weight(1f),
+                        valueColor = Color(0xFFD64545),
+                        cardColor = Color(0xFFFDECEC)
+                    )
+                }
+            }
         }
 
         if (errorMessage != null) {
@@ -184,13 +250,6 @@ fun HomeScreen(
                 )
             }
         }
-
-        // Selected date and everything after it; never prepend past-due tasks.
-        val displayedItems = homeItems.filter { item ->
-            item.startAt.date >= selectedDate
-        }
-        val dates = displayedItems.map { it.startAt.date }.distinct().sorted()
-        val hasAnyTask = displayedItems.isNotEmpty()
 
         if (!hasAnyTask) {
             item {
@@ -298,5 +357,36 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+// Compact reusable summary cell. Values come from CalendarRepository.observeWorkSummary.
+@Composable
+private fun HomeSummaryMetric(
+    label: String,
+    value: Int,
+    modifier: Modifier = Modifier,
+    valueColor: Color = Color(0xFF4F73B5),
+    cardColor: Color = Color(0xFFF0F4FB)
+) {
+    Column(
+        modifier = modifier
+            .background(cardColor, RoundedCornerShape(15.dp))
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            text = value.toString(),
+            color = valueColor,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp
+        )
+        Text(
+            text = label,
+            color = Color(0xFF6E7583),
+            fontSize = 11.sp,
+            maxLines = 1
+        )
     }
 }

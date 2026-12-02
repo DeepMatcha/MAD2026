@@ -512,6 +512,18 @@ fun FolderNotesScreen(
             )
         }
 
+        val noteGroups = remember(visibleNotes) {
+            val dated = visibleNotes
+                .filter { it.dateAt != null }
+                .groupBy { checkNotNull(it.dateAt).date }
+                .toSortedMap()
+            buildList<Pair<LocalDate?, List<NoteItem>>> {
+                dated.forEach { (date, entries) -> add(date to entries) }
+                val undated = visibleNotes.filter { it.dateAt == null }
+                if (undated.isNotEmpty()) add(null to undated)
+            }
+        }
+
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(
@@ -544,11 +556,22 @@ fun FolderNotesScreen(
                 }
             }
 
-            // 날짜가 같아도 노트 하나당 카드 하나를 표시합니다.
-            items(
-                items = visibleNotes,
-                key = { note -> note.id }
-            ) { note ->
+            // Dated groups are chronological; undated notes have their own
+            // No Dates section at the bottom. Keep one card and key per note.
+            noteGroups.forEach { (groupDate, groupNotes) ->
+                item(key = "notes-section-${groupDate ?: "undated"}") {
+                    Text(
+                        text = groupDate?.let(::formatFolderNoteDate) ?: "No Dates",
+                        color = NoteText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp)
+                    )
+                }
+                items(
+                    items = groupNotes,
+                    key = { note -> note.id }
+                ) { note ->
                 val isOverdueNote = note.isNoteOverdue(nowKst)
                 val date = note.dateAt?.date
 
@@ -660,6 +683,7 @@ fun FolderNotesScreen(
                             }
                         }
                     )
+                }
                 }
             }
         }
