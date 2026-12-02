@@ -16,11 +16,10 @@ import org.deepmatcha.mad.contract.DeleteReceipt
 import org.deepmatcha.mad.contract.ExportState
 import org.deepmatcha.mad.contract.KstMoment
 import org.deepmatcha.mad.contract.LocalEventInput
-import org.deepmatcha.mad.contract.NoteItem
-import org.deepmatcha.mad.contract.NoteKind
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.TimetableEntry
 import org.deepmatcha.mad.contract.WorkSummary
+import org.deepmatcha.mad.contract.asCalendarDeadline
 
 internal class DemoCalendar(
     private val fixtures: DemoFixtures,
@@ -37,7 +36,7 @@ internal class DemoCalendar(
         ) { calendar, assignments, weekly, settings, notes ->
             val showCompleted = includeCompleted ?: settings.showCompletedItems
             val occurrences = weekly.flatMap { it.occurrences(range) }
-            val userNotes = notes.mapNotNull { it.calendarItem() }
+            val userNotes = notes.mapNotNull { it.asCalendarDeadline() }
             (calendar + assignments.mapNotNull { it.calendarItem() } + occurrences + userNotes).filter {
                 it.startAt.date <= range.to && (it.endAt?.date ?: it.startAt.date) >= range.from &&
                     !it.hidden && (showCompleted || it.completed != true)
@@ -50,7 +49,7 @@ internal class DemoCalendar(
             ?: timetableOccurrence(itemId)
         if (event != null) return ApiResult.Success(event)
         return when (val note = local.getNote(itemId)) {
-            is ApiResult.Success -> note.data.calendarItem().asResult()
+            is ApiResult.Success -> note.data.asCalendarDeadline().asResult()
             is ApiResult.Failure -> note
         }
     }
@@ -184,27 +183,6 @@ internal class DemoCalendar(
         timetableEntryId = id,
         completed = null,
         hidden = false,
-        source = null,
-    )
-}
-
-private fun NoteItem.calendarItem(): CalendarItem? {
-    if (kind != NoteKind.LOCAL || hidden) return null
-    return CalendarItem(
-        id = id,
-        origin = Origin.USER,
-        kind = CalendarKind.ASSIGNMENT,
-        title = title,
-        description = body,
-        startAt = dateAt ?: return null,
-        endAt = null,
-        courseId = courseId,
-        assignmentId = null,
-        classMode = null,
-        location = null,
-        timetableEntryId = null,
-        completed = completed,
-        hidden = hidden,
         source = null,
     )
 }

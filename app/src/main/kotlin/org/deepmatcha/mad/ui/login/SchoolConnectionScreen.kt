@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.BuildConfig
@@ -165,6 +166,24 @@ internal fun SchoolConnectionScreen(
         (feedback ?: account.error?.let(::connectionError))?.let { Text(it) }
         OutlinedButton(onClick = onOpenAi) { Text(stringResource(R.string.summary_title)) }
         if (!inDemo && !connected) {
+            if (BuildConfig.DEBUG) {
+                OutlinedButton(onClick = {
+                    if (!busy) {
+                        pending = true
+                        scope.launch {
+                            try {
+                                app.enterLocalDemo()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                feedback = "로컬 예시 데이터를 열지 못했습니다. 다시 시도해 주세요."
+                            } finally {
+                                pending = false
+                            }
+                        }
+                    }
+                }, enabled = !busy) { Text("기기에 저장되는 로컬 데모 열기") }
+            }
             TextButton(onClick = onDemoLogin, enabled = !busy) { Text("예시 데이터로 데모 로그인") }
         }
     }

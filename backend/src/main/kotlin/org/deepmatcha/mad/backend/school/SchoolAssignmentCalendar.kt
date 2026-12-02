@@ -14,11 +14,10 @@ import org.deepmatcha.mad.contract.CalendarRepository
 import org.deepmatcha.mad.contract.DateRange
 import org.deepmatcha.mad.contract.DeleteReceipt
 import org.deepmatcha.mad.contract.LocalEventInput
-import org.deepmatcha.mad.contract.NoteItem
-import org.deepmatcha.mad.contract.NoteKind
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
 import org.deepmatcha.mad.contract.WorkSummary
+import org.deepmatcha.mad.contract.asCalendarDeadline
 import org.deepmatcha.mad.contract.ExportState
 
 internal class SchoolAssignmentCalendar(
@@ -36,7 +35,7 @@ internal class SchoolAssignmentCalendar(
             }
             // Project saved local notes with deadlines into the shared calendar flow.
             // This is a read-only projection: update/delete still uses NotesRepository.
-            val localNotes = state.planner.notes.values.mapNotNull { it.calendarItem() }
+            val localNotes = state.planner.notes.values.mapNotNull { it.asCalendarDeadline() }
             (state.assignments.values.mapNotNull { it.calendarItem() } +
                 state.planner.events.values + classes + imported + localNotes).filter {
                 state.isCurrentCourse(it.courseId, now) && !it.hidden && (showCompleted || it.completed != true) &&
@@ -138,7 +137,7 @@ internal class SchoolAssignmentCalendar(
 
 }
 
-private fun SchoolState.calendarItem(id: String) = item(id) ?: planner.notes[id]?.calendarItem()
+private fun SchoolState.calendarItem(id: String) = item(id) ?: planner.notes[id]?.asCalendarDeadline()
 
 internal fun SchoolState.item(id: String) = planner.events[id] ?: assignments[id]?.calendarItem() ?: timetableOccurrence(id)
     ?: google.cache.values.firstNotNullOfOrNull { items -> items.find { it.id == id } }
@@ -167,25 +166,4 @@ internal fun StoredAssignment.calendarItem(): CalendarItem? {
 internal fun <T> PatchField<T>.or(current: T): T = when (this) {
     PatchField.Unset -> current
     is PatchField.Set -> value
-}
-
-private fun NoteItem.calendarItem(): CalendarItem? {
-    if (kind != NoteKind.LOCAL || hidden) return null
-    return CalendarItem(
-        id = id,
-        origin = Origin.USER,
-        kind = CalendarKind.ASSIGNMENT,
-        title = title,
-        description = body,
-        startAt = dateAt ?: return null,
-        endAt = null,
-        courseId = courseId,
-        assignmentId = null,
-        classMode = null,
-        location = null,
-        timetableEntryId = null,
-        completed = completed,
-        hidden = hidden,
-        source = null,
-    )
 }

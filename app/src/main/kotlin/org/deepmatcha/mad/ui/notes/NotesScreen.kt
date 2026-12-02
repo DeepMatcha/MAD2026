@@ -1211,6 +1211,15 @@ private fun NotesFolderCard(
                 maxLines = 1
             )
 
+            if (folder.courseId != null) {
+                Text(
+                    text = "학교 연동",
+                    color = NotesGray,
+                    fontSize = 9.sp,
+                    maxLines = 1
+                )
+            }
+
             if (selectMode && canSelect) {
                 Icon(
                     imageVector =
