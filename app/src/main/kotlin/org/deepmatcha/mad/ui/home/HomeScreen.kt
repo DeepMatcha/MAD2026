@@ -28,7 +28,6 @@ import org.deepmatcha.mad.ui.components.TaskUiModel
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.LocalDate
 import java.time.ZoneId
-import org.deepmatcha.mad.contract.CalendarItem
 @Composable
 fun HomeScreen(
     userName: String = "Serena",
@@ -62,12 +61,12 @@ fun HomeScreen(
         selectedEpochDay
     )
 
-    val range = remember(selectedDate) {
-        val first = selectedDate.withDayOfMonth(1)
-
+    // Keep calendar marks around the selected date while showing upcoming
+    // items up to ten years ahead. Do not generate an unbounded timetable.
+    val range = remember(selectedDate.year) {
         DateRange(
-            from = first.minusDays(14),
-            to = first.plusMonths(1).plusDays(14)
+            from = LocalDate.of(selectedDate.year - 1, 1, 1),
+            to = LocalDate.of(selectedDate.year + 10, 12, 31)
         )
     }
 
@@ -82,55 +81,19 @@ fun HomeScreen(
         )
     }.collectAsState(initial = emptyList())
 
-    // Fetch all assignments and local notes without restricting them to the
-    // selected month. The calendar flow still provides nearby personal events.
-    val assignments by remember(dependencies) {
-        dependencies.school.observeAssignments(includeCompleted = true)
-    }.collectAsState(initial = emptyList())
+    // Notes are observed only to identify projected local notes and their folders.
+    // Home does NOT create separate CalendarItems or duplicate calendar entries.
     val notes by remember(dependencies) {
         dependencies.notes.observeNotes()
     }.collectAsState(initial = emptyList())
-    val localNoteIds = notes.filter { it.kind == NoteKind.LOCAL }.map { it.id }.toSet()
-
+    val folders by remember(dependencies) {
+        dependencies.notes.observeNoteCourseSummaries()
+    }.collectAsState(initial = emptyList())
+    val localNotesById = notes.filter { it.kind == NoteKind.LOCAL }.associateBy { it.id }
+    val localNoteIds = localNotesById.keys
+    val folderNames = folders.associate { it.folderId to it.displayName }
     val courseNames = courses.associate { it.id to it.name }
-
-    val allSchoolTasks = assignments.mapNotNull { assignment ->
-        assignment.dueAt?.let { due ->
-            CalendarItem(
-                id = assignment.id,
-                origin = Origin.SCHOOL,
-                kind = CalendarKind.ASSIGNMENT,
-                title = assignment.title,
-                description = assignment.description,
-                startAt = due,
-                endAt = null,
-                courseId = assignment.courseId,
-                assignmentId = assignment.id,
-                classMode = null,
-                location = null,
-                timetableEntryId = null,
-                completed = assignment.completed,
-                hidden = assignment.hidden,
-                source = assignment.source,
-            )
-        }
-    }
-    val allLocalNotes = notes.filter { it.kind == NoteKind.LOCAL }
-        .mapNotNull { note ->
-            note.dateAt?.let { due ->
-                CalendarItem(
-                    id = note.id, origin = Origin.USER,
-                    kind = CalendarKind.ASSIGNMENT, title = note.title,
-                    description = note.body, startAt = due, endAt = null,
-                    courseId = note.courseId, assignmentId = null,
-                    classMode = null, location = null, timetableEntryId = null,
-                    completed = note.completed, hidden = note.hidden, source = null,
-                )
-            }
-        }
-    val homeItems = (calendarItems + allSchoolTasks + allLocalNotes)
-        .distinctBy { it.id }
-        .filter { it.kind != CalendarKind.CLASS && !it.hidden }
+    val homeItems = calendarItems.filter { it.kind != CalendarKind.CLASS && !it.hidden }
 
     val markedDates = homeItems.map {
         it.startAt.date
@@ -222,10 +185,9 @@ fun HomeScreen(
             }
         }
 
-        // Every future due date, plus any unfinished past-due tasks.
+        // Selected date and everything after it; never prepend past-due tasks.
         val displayedItems = homeItems.filter { item ->
-            item.startAt.date >= selectedDate ||
-                (item.kind == CalendarKind.ASSIGNMENT && item.completed != true)
+            item.startAt.date >= selectedDate
         }
         val dates = displayedItems.map { it.startAt.date }.distinct().sorted()
         val hasAnyTask = displayedItems.isNotEmpty()
@@ -233,7 +195,7 @@ fun HomeScreen(
         if (!hasAnyTask) {
             item {
                 Text(
-                    text = "선택한 날짜에 예정된 할 일이 없어요.",
+                    text = "선택한 날짜 이후 예정된 일정이 없어요.",
                     color = Color(0xFF9297A2),
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 28.dp)
@@ -251,17 +213,21 @@ fun HomeScreen(
                     TaskUiModel(
                         id = item.id,
                         title = item.title,
-                        subtitle = courseNames[item.courseId]
-                            ?: when (item.kind) {
-                                CalendarKind.EVENT -> "개인 일정"
-                                CalendarKind.LECTURE -> "강의"
-                                else -> "과제"
-                            },
+                        subtitle = if (item.id in localNoteIds) {
+                            localNotesById[item.id]?.folderId?.let { folderNames[it] } ?: "노트"
+                        } else {
+                            courseNames[item.courseId]
+                                ?: when (item.kind) {
+                                    CalendarKind.EVENT -> "개인 일정"
+                                    CalendarKind.LECTURE -> "강의"
+                                    else -> "과제"
+                                }
+                        },
                         completed = item.completed == true,
                         dueDate = item.startAt.date,
                         dueTime = item.startAt.time,
                         showDeadline =
-                            item.kind == CalendarKind.ASSIGNMENT,
+                            item.kind == CalendarKind.ASSIGNMENT && item.id !in localNoteIds,
                         canComplete =
                             item.assignmentId != null ||
                                     item.origin == Origin.USER,

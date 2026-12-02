@@ -381,6 +381,15 @@ fun FolderNotesScreen(
 
         }
 
+        if (folders.any { it.folderId == folderId && it.courseId != null }) {
+            Text(
+                text = "학교 연동 폴더는 이름 변경만 가능하며 삭제할 수 없어요.",
+                color = NoteGray,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 26.dp, end = 24.dp, bottom = 12.dp)
+            )
+        }
+
         // 삭제 선택 툴바
         if (isDeleteMode) {
             Row(

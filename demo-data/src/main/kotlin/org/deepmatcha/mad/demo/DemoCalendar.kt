@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.demo
 
+import org.deepmatcha.mad.contract.asCalendarDeadline
 import org.deepmatcha.mad.contract.NoteKind
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,21 +37,7 @@ internal class DemoCalendar(
         ) { calendar, assignments, weekly, settings, notes ->
             val showCompleted = includeCompleted ?: settings.showCompletedItems
             val occurrences = weekly.flatMap { it.occurrences(range) }
-            val userNotes = notes.filter { it.kind == NoteKind.LOCAL }
-                .mapNotNull { note ->
-                    note.dateAt?.let { due ->
-                        CalendarItem(
-                            id = note.id, origin = Origin.USER,
-                            kind = CalendarKind.ASSIGNMENT,
-                            title = note.title, description = note.body,
-                            startAt = due, endAt = null,
-                            courseId = note.courseId, assignmentId = null,
-                            classMode = null, location = null,
-                            timetableEntryId = null, completed = note.completed,
-                            hidden = note.hidden, source = null,
-                        )
-                    }
-                }
+            val userNotes = notes.mapNotNull { it.asCalendarDeadline() }
             (calendar + assignments.mapNotNull { it.calendarItem() } + occurrences + userNotes).filter {
                 it.startAt.date <= range.to && (it.endAt?.date ?: it.startAt.date) >= range.from &&
                     !it.hidden && (showCompleted || it.completed != true)
@@ -58,9 +45,14 @@ internal class DemoCalendar(
         }
 
     override suspend fun getCalendarItem(itemId: String): ApiResult<CalendarItem> {
+        val note = when (val found = local.getNote(itemId)) {
+            is ApiResult.Success -> found.data
+            is ApiResult.Failure -> null
+        }
         val event = events.value.find { it.id == itemId }
             ?: local.assignments.value.find { it.id == itemId }?.calendarItem()
             ?: timetableOccurrence(itemId)
+            ?: note?.asCalendarDeadline()
         return event.asResult()
     }
 

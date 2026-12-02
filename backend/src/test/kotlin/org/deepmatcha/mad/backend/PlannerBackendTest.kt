@@ -22,6 +22,42 @@ class PlannerBackendTest {
     private val saturday = LocalDate.of(2026, 11, 7)
     private fun <T> ApiResult<T>.ok() = (this as ApiResult.Success<T>).data
 
+    @Test fun datedLocalNoteCalendarProjectionIsConsistentAndDurable() = runBlocking {
+        val store = SchoolStore(file)
+        val notes = LocalNotes(store)
+        val calendar = SchoolAssignmentCalendar(store, clock)
+        val date = saturday
+        val range = DateRange(date, date)
+        val note = notes.createLocalNote(LocalNoteInput("Exam prep", "Read chapter", null, null,
+            KstMoment(date, null))).ok()
+        val undated = notes.createLocalNote(LocalNoteInput("No date", null, null, null, null)).ok()
+        val projection = calendar.observeCalendar(range, includeCompleted = true).first().single { it.id == note.id }
+        assertEquals(CalendarKind.ASSIGNMENT, projection.kind)
+        assertEquals(Origin.USER, projection.origin)
+        assertNull(projection.assignmentId)
+        assertEquals(projection, calendar.getCalendarItem(note.id).ok())
+        assertEquals(ApiErrorCode.NOT_FOUND,
+            (calendar.getCalendarItem(undated.id) as ApiResult.Failure).code)
+        assertEquals(ApiErrorCode.UNSUPPORTED,
+            (calendar.updateCalendarItem(note.id, CalendarItemPatch()) as ApiResult.Failure).code)
+        assertEquals(ApiErrorCode.UNSUPPORTED,
+            (calendar.deleteLocalEvent(note.id) as ApiResult.Failure).code)
+        notes.setNoteCompleted(note.id, true).ok()
+        assertFalse(calendar.observeCalendar(range, includeCompleted = false).first().any { it.id == note.id })
+        notes.updateLocalNote(note.id, LocalNotePatch(
+            title = PatchField.Set("Revised"),
+            dateAt = PatchField.Set(KstMoment(date.plusDays(1), null)))).ok()
+        assertFalse(calendar.observeCalendar(range, includeCompleted = true).first().any { it.id == note.id })
+        val reopened = SchoolAssignmentCalendar(SchoolStore(file), clock)
+        val updated = reopened.getCalendarItem(note.id).ok()
+        assertEquals("Revised", updated.title)
+        assertTrue(updated.completed == true)
+        assertEquals(date.plusDays(1), updated.startAt.date)
+        notes.deleteLocalNote(note.id).ok()
+        assertEquals(ApiErrorCode.NOT_FOUND,
+            (calendar.getCalendarItem(note.id) as ApiResult.Failure).code)
+    }
+
     @Test fun weekendOccurrencesAreStableOverlapAndExpire() = runBlocking {
         val store = SchoolStore(file)
         val timetable = LocalTimetable(store)
