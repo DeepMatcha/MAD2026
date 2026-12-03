@@ -157,6 +157,9 @@ fun WeeklyScreen(
         items.filter { it.filterCategory().name in shownKinds }
     }
 
+    // Timetable / Tasks 보기 전환
+    var mode by rememberSaveable { mutableStateOf(WeeklyMode.TIMETABLE) }
+
     // 제목을 누르면 열리는 월 달력 (먼 주로 바로 이동)
     var weekPickerOpen by remember { mutableStateOf(false) }
 
@@ -328,8 +331,14 @@ fun WeeklyScreen(
                         top = 14.dp,
                         bottom = 18.dp
                     ),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                WeeklyModeToggle(
+                    selected = mode,
+                    onSelect = { mode = it }
+                )
+
                 WeekNavigator(
                     label = "${weekStart.format(MonthDay)} – " +
                         weekEnd.format(MonthDay),
@@ -342,6 +351,23 @@ fun WeeklyScreen(
                             weekStart.plusWeeks(1).toEpochDay()
                     }
                 )
+            }
+
+            if (mode == WeeklyMode.TASKS) {
+                WeeklyTaskList(
+                    weekStart = weekStart,
+                    today = today,
+                    items = shownItems,
+                    courses = courses,
+                    localNoteIds = localNoteIds,
+                    onAssignmentClick = onAssignmentClick,
+                    onLocalNoteClick = onLocalNoteClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                )
+                return@Column
             }
 
             WeeklyTimetable(
