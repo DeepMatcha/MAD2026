@@ -23,6 +23,7 @@ import org.deepmatcha.mad.contract.NoteItem
 import org.deepmatcha.mad.ui.components.BottomBar
 import org.deepmatcha.mad.ui.components.MoaTab
 import org.deepmatcha.mad.ui.home.HomeScreen
+import org.deepmatcha.mad.ui.summary.SummaryScreen
 import org.deepmatcha.mad.ui.notes.FolderNotesScreen
 import org.deepmatcha.mad.ui.notes.NoteEditorScreen
 import org.deepmatcha.mad.ui.notes.NotesScreen
@@ -54,6 +55,9 @@ fun MoaMainScreen() {
     var selectedAssignmentId by rememberSaveable {
         mutableStateOf<String?>(null)
     }
+    // Home entry into the shared on-device summary screen.
+    var isShowingSummary by rememberSaveable { mutableStateOf(false) }
+
     // 노트 추가 화면 상태
     var isAddingNote by rememberSaveable {
         mutableStateOf(false)
@@ -87,12 +91,15 @@ fun MoaMainScreen() {
 
     // 시스템 뒤로 가기
     BackHandler(
-        enabled = selectedAssignmentId != null ||
+        enabled = isShowingSummary || selectedAssignmentId != null ||
                 isRegisteringTimetable ||
                 isAddingNote ||
                 selectedFolderId != null
     ) {
         when {
+            isShowingSummary -> {
+                isShowingSummary = false
+            }
             selectedAssignmentId != null -> {
                 selectedAssignmentId = null
             }
@@ -119,13 +126,17 @@ fun MoaMainScreen() {
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            when (selectedTab) {
+            if (isShowingSummary) {
+                SummaryScreen(onBack = { isShowingSummary = false })
+            } else {
+                when (selectedTab) {
                 MoaTab.HOME -> {
                     HomeScreen(
                         onTaskClick = { assignmentId ->
                             selectedAssignmentId = assignmentId
                         },
-                        onLocalNoteClick = openLocalNote
+                        onLocalNoteClick = openLocalNote,
+                        onSummaryClick = { isShowingSummary = true }
                     )
                 }
 
@@ -232,6 +243,7 @@ fun MoaMainScreen() {
                     }
                 }
             }
+            }
 
             // 기존 과제 상세 화면
             selectedAssignmentId?.let { assignmentId ->
@@ -246,7 +258,7 @@ fun MoaMainScreen() {
 
         // 노트 추가 화면에서는 BottomBar 유지
         // 과제 상세와 시간표 등록 화면에서는 숨김
-        if (selectedAssignmentId == null && !isRegisteringTimetable) {
+        if (!isShowingSummary && selectedAssignmentId == null && !isRegisteringTimetable) {
             BottomBar(
                 selectedTab = selectedTab,
                 onTabSelected = { tab ->

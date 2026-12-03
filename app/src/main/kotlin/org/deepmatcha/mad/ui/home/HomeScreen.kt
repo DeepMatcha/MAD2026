@@ -3,14 +3,20 @@ package org.deepmatcha.mad.ui.home
 import org.deepmatcha.mad.contract.NoteKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material3.Button
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +42,8 @@ fun HomeScreen(
     userName: String = "Serena",
     onSettingsClick: () -> Unit = {},
     onTaskClick: (String) -> Unit = {},
-    onLocalNoteClick: (String) -> Unit = {}
+    onLocalNoteClick: (String) -> Unit = {},
+    onSummaryClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -158,7 +165,7 @@ fun HomeScreen(
             ) {
 
                 Column(
-                    modifier = Modifier.padding(
+                    modifier = Modifier.weight(1f).padding(
                         top = 20.dp,
                         bottom = 20.dp
                     ),
@@ -179,6 +186,22 @@ fun HomeScreen(
                     )
                 }
 
+                // Keep AI tools reachable without taking space from the calendar.
+                IconButton(
+                    onClick = onSummaryClick,
+                    modifier = Modifier
+                        .padding(top = 18.dp)
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFFE8F0FF))
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = "AI 자료 요약 열기",
+                        tint = Color(0xFF4F73B5),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
 
