@@ -1,5 +1,7 @@
 package org.deepmatcha.mad.ui.login
 
+import android.content.ClipboardManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +27,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,92 +46,187 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.MadApplication
-import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 
-// 색과 치수는 Figma 'Login Screen – 기본 / 오류' 를 만든 값 그대로다.
+// Colors and sizing match the existing MOA LoginScreen Figma tokens.
 private val Ink = Color(0xFF1B1B2F)
+private val BodyInk = Color(0xFF4B4E63)
 private val Mute = Color(0xFF8A8A99)
 private val Placeholder = Color(0xFFB0B0BC)
 private val Blue = Color(0xFF4F73B5)
+private val BlueTint = Color(0xFFEEF3FA)
+private val BlueBadgeBg = Color(0xFFE4ECF8)
 private val ErrorRed = Color(0xFFE5484D)
+private val BannerErrorBg = Color(0xFFFFF4F4)
+private val BannerErrorBorder = Color(0xFFF6CACA)
+private val BannerErrorText = Color(0xFFB4232C)
 private val InputLine = Color(0xFFE6E6EC)
+private val SurfaceTint = Color(0xFFF8F9FB)
+private val SurfaceBorder = Color(0xFFECEEF3)
 private val OnBlue = Color(0xFFF5F5F5)
 
 /**
- * 학교(LearningX) 계정 로그인.
- * 앱 자체 계정은 없고, 아이디와 비밀번호는 연결 계층에 넘기기만 한다.
- *
- * @param onLoggedIn 로그인에 성공했을 때 부른다.
+ * Compatibility entry point used by [org.deepmatcha.mad.ui.MoaApp].
+ * Delegates UI state and rendering to [TokenLoginScreen] so callers can wire
+ * a dedicated token-auth backend without touching the screen layout.
  */
 @Composable
 fun LoginScreen(
     onLoggedIn: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onContinueDemo: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val dependencies = remember(context.applicationContext) {
         (context.applicationContext as MadApplication).dependencies
     }
-    val scope = rememberCoroutineScope()
+
+    TokenLoginScreen(
+        onSubmitToken = { token ->
+            when (
+                val result = dependencies.integrations.connectSchool(
+                    studentId = "eclass-token",
+                    password = token
+                )
+            ) {
+                is ApiResult.Success -> ApiResult.Success(Unit)
+                is ApiResult.Failure -> result
+            }
+        },
+        onLoggedIn = onLoggedIn,
+        modifier = modifier,
+        onContinueDemo = onContinueDemo
+    )
+}
+
+/**
+ * eClass access-token login screen.
+ * Holds only UI state (token input, visibility, guide expansion, loading, error)
+ * and delegates connection and demo-entry actions through callbacks.
+ */
+@Composable
+fun TokenLoginScreen(
+    onSubmitToken: suspend (token: String) -> ApiResult<Unit>,
+    onLoggedIn: () -> Unit,
+    modifier: Modifier = Modifier,
+    onContinueDemo: (() -> Unit)? = null,
+    onOpenEClassSettings: (() -> Unit)? = null
+) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
 
-    var userId by rememberSaveable { mutableStateOf("") }
-    // 비밀번호는 화면 상태 저장에 남기지 않는다
-    var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
+    // Keep the token only in memory (not rememberSaveable) and never log it.
+    var token by remember { mutableStateOf("") }
+    var tokenVisible by remember { mutableStateOf(false) }
+    var guideExpanded by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    // 아이디·비밀번호가 틀린 경우에만 입력 칸을 빨갛게 표시한다
-    var credentialsRejected by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<TokenLoginError?>(null) }
+    var submitJob by remember { mutableStateOf<Job?>(null) }
 
-    val canSubmit = userId.isNotBlank() && password.isNotEmpty() && !loading
+    val sanitizedToken = sanitizeAccessToken(token)
+    val fieldError = error as? TokenLoginError.FieldError
+    val bannerError = error as? TokenLoginError.BannerError
+    val canSubmit = sanitizedToken.isNotEmpty() && !loading && fieldError == null
+
+    // Back press while verifying cancels the in-flight request and unlocks the form.
+    BackHandler(enabled = loading) {
+        submitJob?.cancel()
+        submitJob = null
+        loading = false
+    }
+
+    fun updateToken(next: String) {
+        token = next
+        error = null
+    }
+
+    fun pasteFromClipboard() {
+        if (loading) return
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        val raw = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.coerceToText(context)
+            ?.toString()
+            .orEmpty()
+        val cleaned = sanitizeAccessToken(raw)
+        if (cleaned.isNotEmpty()) {
+            updateToken(cleaned)
+        }
+    }
+
+    fun openEClass() {
+        if (loading) return
+        if (onOpenEClassSettings != null) {
+            onOpenEClassSettings()
+            return
+        }
+        runCatching { uriHandler.openUri(ECLASS_SETTINGS_URL) }
+    }
 
     fun submit() {
         if (!canSubmit) return
-
+        val submitted = sanitizedToken
         focusManager.clearFocus()
-        scope.launch {
+
+        val job = scope.launch {
             loading = true
-            errorMessage = null
-            credentialsRejected = false
+            error = null
+            try {
+                when (val result = onSubmitToken(submitted)) {
+                    is ApiResult.Success -> {
+                        loading = false
+                        onLoggedIn()
+                    }
 
-            val result = dependencies.integrations.connectSchool(
-                studentId = userId.trim(),
-                password = password
-            )
-
-            loading = false
-            when (result) {
-                is ApiResult.Success -> onLoggedIn()
-
-                is ApiResult.Failure -> {
-                    credentialsRejected =
-                        result.code == ApiErrorCode.UNAUTHENTICATED
-                    errorMessage = loginErrorMessage(result.code)
+                    is ApiResult.Failure -> {
+                        loading = false
+                        error = mapTokenLoginError(result.code)
+                    }
                 }
+            } catch (cancelled: CancellationException) {
+                loading = false
+                throw cancelled
+            } finally {
+                submitJob = null
             }
+        }
+        if (job.isActive) {
+            submitJob = job
         }
     }
 
@@ -138,9 +242,8 @@ fun LoginScreen(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, top = 86.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(28.dp)
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            // 로고
             Box(
                 modifier = Modifier
                     .size(64.dp)
@@ -158,90 +261,43 @@ fun LoginScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "학교 계정으로 로그인",
+                    text = "Connect your eClass",
                     color = Ink,
                     fontSize = 26.sp,
-                    lineHeight = 38.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "LearningX에서 쓰는 아이디와 비밀번호를 입력해 주세요.",
+                    text = "Paste your eClass access token to sync your courses and assignments.",
                     color = Mute,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                LoginField(
-                    label = "아이디",
-                    value = userId,
-                    onValueChange = {
-                        userId = it
-                        errorMessage = null
-                        credentialsRejected = false
-                    },
-                    placeholder = "아이디 입력",
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                TokenField(
+                    value = token,
+                    onValueChange = ::updateToken,
                     enabled = !loading,
-                    isError = credentialsRejected,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Ascii,
-                        autoCorrectEnabled = false,
-                        imeAction = ImeAction.Next
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                    )
+                    visible = tokenVisible,
+                    onToggleVisible = { tokenVisible = !tokenVisible },
+                    onPaste = ::pasteFromClipboard,
+                    onClear = { updateToken("") },
+                    fieldError = fieldError?.message,
+                    onSubmit = ::submit
                 )
 
-                LoginField(
-                    label = "비밀번호",
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        errorMessage = null
-                        credentialsRejected = false
-                    },
-                    placeholder = "비밀번호 입력",
+                TokenGuideCard(
+                    expanded = guideExpanded,
                     enabled = !loading,
-                    isError = credentialsRejected,
-                    errorText = errorMessage,
-                    visualTransformation = if (passwordVisible) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        autoCorrectEnabled = false,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    trailing = {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .clickable { passwordVisible = !passwordVisible },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (passwordVisible) {
-                                    Icons.Outlined.VisibilityOff
-                                } else {
-                                    Icons.Outlined.Visibility
-                                },
-                                contentDescription = if (passwordVisible) {
-                                    "비밀번호 숨기기"
-                                } else {
-                                    "비밀번호 보기"
-                                },
-                                tint = Mute,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    onToggle = { guideExpanded = !guideExpanded },
+                    onOpenEClass = ::openEClass
                 )
+
+                if (bannerError != null) {
+                    BannerErrorCard(message = bannerError.message)
+                }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(
@@ -253,7 +309,7 @@ fun LoginScreen(
                             .size(14.dp)
                     )
                     Text(
-                        text = "비밀번호는 이 기기에만 저장되고 학교 로그인에만 쓰여요.",
+                        text = "Sent only to eClass to sync your courses.",
                         color = Mute,
                         fontSize = 12.sp,
                         lineHeight = 16.sp
@@ -261,75 +317,103 @@ fun LoginScreen(
                 }
             }
 
-            // 입력 전에는 흐리게(45%) 보인다
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(1000.dp))
-                    .background(
-                        if (canSubmit || loading) Blue else Blue.copy(alpha = 0.45f)
-                    )
-                    .clickable(enabled = canSubmit) { submit() },
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (loading) {
-                    CircularProgressIndicator(
-                        color = OnBlue,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(22.dp)
-                    )
-                } else {
-                    Text(
-                        text = "로그인",
-                        color = OnBlue,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                val ctaLabel = if (bannerError != null) "Try again" else "Connect"
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(1000.dp))
+                        .background(
+                            if (canSubmit || loading) Blue else Blue.copy(alpha = 0.45f)
+                        )
+                        .clickable(
+                            enabled = canSubmit,
+                            role = Role.Button,
+                            onClick = ::submit
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (loading) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = "Connecting to eClass"
+                            }
+                        ) {
+                            CircularProgressIndicator(
+                                color = OnBlue,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Connecting…",
+                                color = OnBlue,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = ctaLabel,
+                            color = OnBlue,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                if (onContinueDemo != null) {
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .alpha(if (loading) 0.4f else 1f)
+                            .clickable(
+                                enabled = !loading,
+                                role = Role.Button,
+                                onClick = onContinueDemo
+                            )
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Continue with demo data",
+                            color = Mute,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-// 계약은 오류 코드만 주므로 문구는 화면에서 정한다
-private fun loginErrorMessage(code: ApiErrorCode): String = when (code) {
-    ApiErrorCode.UNAUTHENTICATED,
-    ApiErrorCode.INVALID_ARGUMENT ->
-        "아이디 또는 비밀번호가 올바르지 않아요."
-
-    ApiErrorCode.NETWORK ->
-        "인터넷에 연결되어 있지 않아요. 연결을 확인하고 다시 시도해 주세요."
-
-    ApiErrorCode.SOURCE_UNAVAILABLE ->
-        "학교 서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요."
-
-    ApiErrorCode.RATE_LIMIT ->
-        "로그인을 너무 여러 번 시도했어요. 잠시 후 다시 시도해 주세요."
-
-    else -> "로그인하지 못했어요. 잠시 후 다시 시도해 주세요."
-}
-
 @Composable
-private fun LoginField(
-    label: String,
+private fun TokenField(
     value: String,
     onValueChange: (String) -> Unit,
-    placeholder: String,
     enabled: Boolean,
-    isError: Boolean,
-    keyboardOptions: KeyboardOptions,
-    keyboardActions: KeyboardActions,
-    errorText: String? = null,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    trailing: (@Composable () -> Unit)? = null
+    visible: Boolean,
+    onToggleVisible: () -> Unit,
+    onPaste: () -> Unit,
+    onClear: () -> Unit,
+    fieldError: String?,
+    onSubmit: () -> Unit
 ) {
     val shape = RoundedCornerShape(16.dp)
     var focused by remember { mutableStateOf(false) }
+    val isError = fieldError != null
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = label,
+            text = "Access token",
             color = Mute,
             fontSize = 12.sp,
             lineHeight = 17.sp,
@@ -341,19 +425,19 @@ private fun LoginField(
                 .fillMaxWidth()
                 .height(56.dp)
                 .clip(shape)
-                .background(Color.White)
+                .background(if (enabled) Color.White else SurfaceTint)
                 .border(
                     width = if (isError || focused) 1.5.dp else 1.dp,
                     color = when {
                         isError -> ErrorRed
-                        focused -> Blue
+                        focused && enabled -> Blue
+                        !enabled -> SurfaceBorder
                         else -> InputLine
                     },
                     shape = shape
                 )
-                .padding(start = 16.dp, end = if (trailing != null) 8.dp else 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             BasicTextField(
                 value = value,
@@ -364,19 +448,27 @@ private fun LoginField(
                 enabled = enabled,
                 singleLine = true,
                 textStyle = TextStyle(
-                    color = Ink,
+                    color = if (enabled) Ink else Ink.copy(alpha = 0.6f),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 cursorBrush = SolidColor(Blue),
-                visualTransformation = visualTransformation,
-                keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
+                visualTransformation = if (visible) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty()) {
                             Text(
-                                text = placeholder,
+                                text = "Paste your access token",
                                 color = Placeholder,
                                 fontSize = 15.sp
                             )
@@ -386,17 +478,293 @@ private fun LoginField(
                 }
             )
 
-            trailing?.invoke()
+            if (value.isEmpty()) {
+                // 48dp minimum touch target around the visual Paste pill.
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(
+                            enabled = enabled,
+                            role = Role.Button,
+                            onClick = onPaste
+                        )
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BlueTint)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Paste",
+                            color = Blue,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            } else if (enabled) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClick = onClear
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Clear token",
+                        tint = Mute,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .alpha(if (enabled) 1f else 0.4f)
+                    .clickable(
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onToggleVisible
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (visible) {
+                        Icons.Outlined.VisibilityOff
+                    } else {
+                        Icons.Outlined.Visibility
+                    },
+                    contentDescription = if (visible) {
+                        "Hide token"
+                    } else {
+                        "Show token"
+                    },
+                    tint = Mute,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
 
-        if (errorText != null) {
+        if (fieldError != null) {
             Text(
-                text = errorText,
+                text = fieldError,
                 color = ErrorRed,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                }
             )
         }
+    }
+}
+
+@Composable
+private fun TokenGuideCard(
+    expanded: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    onOpenEClass: () -> Unit
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .alpha(if (enabled) 1f else 0.55f)
+            .background(SurfaceTint)
+            .border(1.dp, SurfaceBorder, shape)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onToggle
+                )
+                .semantics {
+                    stateDescription = if (expanded) "Expanded" else "Collapsed"
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.HelpOutline,
+                    contentDescription = null,
+                    tint = Blue,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "How to get your token",
+                    color = Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Icon(
+                imageVector = if (expanded) {
+                    Icons.Outlined.KeyboardArrowUp
+                } else {
+                    Icons.Outlined.KeyboardArrowDown
+                },
+                contentDescription = null,
+                tint = Mute,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        if (expanded) {
+            Column(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GuideStep(
+                    number = 1,
+                    text = buildAnnotatedString {
+                        append("Sign in to ")
+                        withStyle(SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold)) {
+                            append("eClass")
+                        }
+                        append(" in your browser.")
+                    }
+                )
+                GuideStep(
+                    number = 2,
+                    text = buildAnnotatedString {
+                        append("Open ")
+                        withStyle(SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold)) {
+                            append("Account → Settings → New Access Token")
+                        }
+                        append(" and set a purpose & expiry.")
+                    }
+                )
+                GuideStep(
+                    number = 3,
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold)) {
+                            append("Copy it right away")
+                        }
+                        append(" — it's shown only once — then tap ")
+                        withStyle(SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold)) {
+                            append("Paste")
+                        }
+                        append(" above.")
+                    }
+                )
+
+                Row(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(
+                            enabled = enabled,
+                            role = Role.Button,
+                            onClick = onOpenEClass
+                        )
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Open eClass settings",
+                        color = Blue,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.OpenInNew,
+                        contentDescription = null,
+                        tint = Blue,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideStep(
+    number: Int,
+    text: AnnotatedString
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(BlueBadgeBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = number.toString(),
+                color = Blue,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Text(
+            text = text,
+            color = BodyInk,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp
+        )
+    }
+}
+
+@Composable
+private fun BannerErrorCard(message: String) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(BannerErrorBg)
+            .border(1.dp, BannerErrorBorder, shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+            },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.ErrorOutline,
+            contentDescription = null,
+            tint = BannerErrorText,
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(16.dp)
+        )
+        Text(
+            text = message,
+            color = BannerErrorText,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }

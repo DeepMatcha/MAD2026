@@ -45,4 +45,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     // Compose Preview
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+    testImplementation(libs.junit)
 }
