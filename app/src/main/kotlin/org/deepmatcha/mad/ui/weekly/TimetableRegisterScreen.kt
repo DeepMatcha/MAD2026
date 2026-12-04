@@ -579,6 +579,7 @@ private fun ClassTimeEditor(
 
     var courseId by remember { mutableStateOf(entry?.courseId ?: initialCourseId) }
     var customTitle by remember { mutableStateOf(entry?.title ?: initialTitle) }
+    var titleEdited by remember { mutableStateOf(false) }
     var validUntil by remember { mutableStateOf(entry?.validUntil) }
 
     val slots = remember {
@@ -601,8 +602,8 @@ private fun ClassTimeEditor(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val course = courses.firstOrNull { it.id == courseId }
-    val title = course?.name ?: customTitle.trim()
-    val palette = classPalette(course?.id, title, courseOrder)
+    val title = customTitle.trim()
+    val palette = classPalette(courseId, title, courseOrder)
 
     fun pickTime(initial: LocalTime, onPicked: (LocalTime) -> Unit) {
         TimePickerDialog(
@@ -650,8 +651,8 @@ private fun ClassTimeEditor(
                 dependencies.timetable.updateTimetableEntry(
                     entry.id,
                     TimetableEntryPatch(
-                        courseId = PatchField.Set(course?.id),
-                        title = PatchField.Set(title),
+                        courseId = if (courseId == entry.courseId) PatchField.Unset else PatchField.Set(courseId),
+                        title = if (!titleEdited || customTitle == entry.title) PatchField.Unset else PatchField.Set(title),
                         dayOfWeek = PatchField.Set(slot.day),
                         startTime = PatchField.Set(slot.start),
                         endTime = PatchField.Set(slot.end),
@@ -663,7 +664,7 @@ private fun ClassTimeEditor(
                 slots.toList().count { slot ->
                     dependencies.timetable.createTimetableEntry(
                         TimetableEntryInput(
-                            courseId = course?.id,
+                            courseId = courseId,
                             title = title,
                             dayOfWeek = slot.day,
                             startTime = slot.start,
@@ -726,7 +727,7 @@ private fun ClassTimeEditor(
                         ) {
                             ColorDot(palette.line)
                             Text(
-                                text = course?.name ?: "Class not on the list",
+                                text = course?.name ?: if (courseId == null) "Class not on the list" else "Linked course",
                                 color = WeeklyInk,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
@@ -762,6 +763,7 @@ private fun ClassTimeEditor(
                                 },
                                 onClick = {
                                     courseId = option.id
+                                    if (!isEdit && !titleEdited) customTitle = option.name
                                     courseMenuOpen = false
                                 }
                             )
@@ -778,37 +780,35 @@ private fun ClassTimeEditor(
                 }
             }
 
-            // 과목이 없는 수업은 이름을 직접 적는다
-            if (course == null) {
-                FieldGroup(label = "Class name") {
-                    InputBox(onClick = null) {
-                        BasicTextField(
-                            value = customTitle,
-                            onValueChange = {
-                                customTitle = it
-                                errorMessage = null
-                            },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = WeeklyInk,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (customTitle.isEmpty()) {
-                                        Text(
-                                            text = "e.g. Team project meeting",
-                                            color = EmptyGray,
-                                            fontSize = 15.sp
-                                        )
-                                    }
-                                    inner()
+            FieldGroup(label = "Class name") {
+                InputBox(onClick = null) {
+                    BasicTextField(
+                        value = customTitle,
+                        onValueChange = {
+                            titleEdited = true
+                            customTitle = it
+                            errorMessage = null
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = WeeklyInk,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        decorationBox = { inner ->
+                            Box {
+                                if (customTitle.isEmpty()) {
+                                    Text(
+                                        text = "e.g. Team project meeting",
+                                        color = EmptyGray,
+                                        fontSize = 15.sp
+                                    )
                                 }
+                                inner()
                             }
-                        )
-                    }
+                        }
+                    )
                 }
             }
 

@@ -15,6 +15,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.ViewModelProvider
@@ -27,12 +31,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.deepmatcha.mad.backend.ai.PersonalAiSettings
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.ResourceKind
 import org.deepmatcha.mad.contract.SchoolDocumentRef
 import org.deepmatcha.mad.contract.MadDependencies
-import org.deepmatcha.mad.ondevice.litert.GemmaModel
 import org.deepmatcha.mad.ondevice.litert.GemmaModelState
+import org.deepmatcha.mad.ui.summary.SummaryScreen
+import org.deepmatcha.mad.ui.theme.MoaTheme
 
 class SummaryActivity : ComponentActivity() {
     private val model by lazy { ViewModelProvider(this)[SummaryViewModel::class.java] }
@@ -42,6 +48,8 @@ class SummaryActivity : ComponentActivity() {
     private var picker: AlertDialog? = null
     private var observedAccount: MadDependencies? = null
     private val mad get() = application as MadApplication
+    private val quick get() = intent.getBooleanExtra(QUICK, false)
+    private var quickServer by mutableStateOf<PersonalAiSettings?>(null)
 
     private val openPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.openPdf(uri)
@@ -58,6 +66,26 @@ class SummaryActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (quick) {
+            quickServer = model.serverSettings
+            setContent {
+                MoaTheme {
+                    SummaryScreen(
+                        viewModel = model,
+                        noticeId = intent.getStringExtra(NOTICE_ID),
+                        server = quickServer,
+                        onBack = ::finish,
+                        onServerSettings = {
+                            startActivity(Intent(this, SummaryActivity::class.java).putExtra(OPEN_SERVER, true))
+                        },
+                    )
+                }
+            }
+            return
+        }
+        if (savedInstanceState == null && intent.getBooleanExtra(OPEN_SERVER, false)) {
+            model.switchMode(AiMode.SERVER)
+        }
         setContentView(R.layout.activity_summary)
         source = findViewById(R.id.source_text)
         serverUrl = findViewById(R.id.server_url)
@@ -108,13 +136,6 @@ class SummaryActivity : ComponentActivity() {
                 renderCurrent()
             }
         }
-        findViewById<RadioGroup>(R.id.model_choices).apply {
-            check(if (model.modelChoice == GemmaModel.E2B) R.id.choice_e2b else R.id.choice_e4b)
-            setOnCheckedChangeListener { _, id ->
-                model.modelChoice = if (id == R.id.choice_e2b) GemmaModel.E2B else GemmaModel.E4B
-                renderCurrent()
-            }
-        }
         findViewById<Button>(R.id.pick_pdf).setOnClickListener { openPdf.launch(arrayOf("application/pdf")) }
         findViewById<Button>(R.id.add_compare_files).setOnClickListener { comparePdfs.launch(arrayOf("application/pdf")) }
         findViewById<Button>(R.id.clear_compare_files).setOnClickListener { model.clearComparisonFiles(); renderCurrent() }
@@ -146,8 +167,25 @@ class SummaryActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (quick) quickServer = model.serverSettings
+    }
+
     override fun onStart() {
         super.onStart()
+        if (quick) {
+            observing = scope.launch {
+                val owner = mad.awaitActiveDependencies()
+                mad.accountSession.state.combine(mad.inDemo) { _, _ -> mad.activeDependencies }.collect { account ->
+                    if (account !== owner || model.accountChanged(account)) {
+                        model.forgetSchoolData()
+                        finish()
+                    }
+                }
+            }
+            return
+        }
         observing = scope.launch {
             launch {
                 mad.accountSession.state.combine(mad.inDemo) { _, _ -> mad.activeDependencies }.collect { account ->
@@ -211,7 +249,7 @@ class SummaryActivity : ComponentActivity() {
             else -> R.string.school_research_notice
         })
         for (id in listOf(R.id.mode_device, R.id.mode_server, R.id.mode_school, R.id.mode_compare, R.id.mode_crawl, R.id.server_url,
-            R.id.server_model, R.id.remove_server_key, R.id.crawl_url, R.id.crawl_goal, R.id.choice_e2b, R.id.choice_e4b,
+            R.id.server_model, R.id.remove_server_key, R.id.crawl_url, R.id.crawl_goal,
             R.id.pick_pdf, R.id.clear_document, R.id.add_compare_files, R.id.clear_compare_files)
         ) {
             findViewById<View>(id).isEnabled = !busy
@@ -219,6 +257,7 @@ class SummaryActivity : ComponentActivity() {
         serverKey.isEnabled = !busy && !removeKey.isChecked
         findViewById<Button>(R.id.save_server).isEnabled = !busy && serverUrl.text.isNotBlank() && !serverSaved
         findViewById<Button>(R.id.test_server).isEnabled = !busy && serverSaved
+        renderNoticeConsent(server.takeIf { serverSaved }, canChange = !busy)
         val size = getString(R.string.model_option, choice.label, Formatter.formatFileSize(this, choice.sizeBytes))
         findViewById<TextView>(R.id.model_size).text =
             if (installed) getString(R.string.model_installed, size) else size
@@ -231,7 +270,7 @@ class SummaryActivity : ComponentActivity() {
             transfer != null && transfer.bytes >= transfer.model.sizeBytes -> getString(R.string.download_verify, transfer.model.label)
             transfer != null -> getString(R.string.download_status, transfer.model.label,
                 Formatter.formatFileSize(this, transfer.bytes), Formatter.formatFileSize(this, choice.sizeBytes))
-            models.selected != null -> getString(R.string.selected_model, models.selected?.label)
+            models.selected == choice -> getString(R.string.selected_model, choice.label)
             else -> getString(R.string.no_model)
         }
         findViewById<ProgressBar>(R.id.download_progress).apply {
@@ -281,6 +320,27 @@ class SummaryActivity : ComponentActivity() {
         }
         findViewById<TextView>(R.id.feedback).text = ui.feedback
         findViewById<TextView>(R.id.answer).text = ui.answer
+    }
+
+    private fun renderNoticeConsent(server: PersonalAiSettings?, canChange: Boolean) {
+        val check = findViewById<CheckBox>(R.id.allow_notice_server)
+        val owner = mad.noticeOwner
+        check.isVisible = model.mode == AiMode.SERVER && owner != null
+        if (!check.isVisible || owner == null || server == null) {
+            check.isChecked = false
+            check.isEnabled = false
+            check.setOnClickListener(null)
+            return
+        }
+        val destination = server.copy(hasCredential = false)
+        check.isChecked = mad.noticeServerFor(owner)?.copy(hasCredential = false) == destination
+        check.isEnabled = canChange
+        check.setOnClickListener {
+            if (mad.noticeOwner == owner && model.serverSettings?.copy(hasCredential = false) == destination) {
+                mad.setNoticeServer(owner, if (check.isChecked) destination else null)
+            }
+            renderCurrent()
+        }
     }
 
     private fun pickResource(batch: Boolean = false) {
@@ -381,6 +441,13 @@ class SummaryActivity : ComponentActivity() {
     }
     companion object {
         private const val ASSIGNMENT_ID = "assignment_id"
+        private const val NOTICE_ID = "notice_id"
+        private const val QUICK = "quick_summary"
+        private const val OPEN_SERVER = "open_server"
+
+        internal fun quickIntent(context: Context, notice: LatestNoticeBrief?) =
+            Intent(context, SummaryActivity::class.java).putExtra(QUICK, true)
+                .putExtra(NOTICE_ID, notice?.noticeId)
 
         fun intent(context: Context, assignmentId: String): Intent =
             Intent(context, SummaryActivity::class.java).putExtra(ASSIGNMENT_ID, assignmentId)

@@ -13,6 +13,7 @@ import java.net.URLDecoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import org.deepmatcha.mad.backend.CanvasCredentialException
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 
@@ -105,6 +106,8 @@ internal class CanvasClient(
             credential()
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (error: CanvasCredentialException) {
+            return error.failure
         } catch (_: Exception) {
             return ApiResult.Failure(ApiErrorCode.INTERNAL, retryable = true)
         }
@@ -120,6 +123,8 @@ internal class CanvasClient(
     private suspend fun request(url: URI, token: String): ApiResult<CanvasResponse> {
         val response = try {
             transport.get(url, token)
+        } catch (error: CanvasCredentialException) {
+            return error.failure
         } catch (_: IOException) {
             return ApiResult.Failure(ApiErrorCode.NETWORK, retryable = true)
         }

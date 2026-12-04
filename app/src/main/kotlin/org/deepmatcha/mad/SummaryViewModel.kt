@@ -12,6 +12,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.deepmatcha.mad.contract.DocumentSection
 import org.deepmatcha.mad.contract.MadDependencies
+import org.deepmatcha.mad.contract.ResourceKind
 import android.app.Application
 import android.text.format.Formatter
 import androidx.lifecycle.AndroidViewModel
@@ -56,7 +57,7 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
     private val personal = PersonalAiWorkspace(app)
     internal var mode = AiMode.DEVICE
         private set
-    internal var modelChoice = models.value.selected ?: GemmaModel.E2B
+    internal val modelChoice = GemmaModel.E4B
     internal var documentTitle = ""
         private set
     private var documentHeading = ""
@@ -94,12 +95,32 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
         val account = application.awaitActiveDependencies() ?: return
         val result = account.school.getAssignment(assignmentId)
         if (account !== application.activeDependencies) return
-        seeded = true
         if (result is ApiResult.Success && !hasInput && !mutableUi.value.generating) {
+            seeded = true
             schoolOwner = account
             val assignment = result.data
             edit(listOfNotNull(assignment.title, assignment.description?.let(::visibleSchoolText)).joinToString("\n\n"))
         }
+    }
+
+    internal suspend fun seedNotice(noticeId: String): Boolean {
+        if (seeded || hasInput) return true
+        val account = (app as MadApplication).awaitActiveDependencies() ?: return false
+        val result = account.school.getResource(noticeId)
+        if (result !is ApiResult.Success || result.data.kind != ResourceKind.NOTICE) return false
+        if (hasInput || mutableUi.value.generating) return true
+        val body = listOfNotNull(result.data.title, result.data.contentText)
+            .map(::visibleSchoolText).filter(String::isNotBlank).joinToString("\n\n")
+        if (!editSchoolDraft(account, body)) return false
+        seeded = true
+        return true
+    }
+
+    internal fun editSchoolDraft(owner: MadDependencies, text: String): Boolean {
+        if (owner !== (app as MadApplication).activeDependencies) return false
+        schoolOwner = owner
+        edit(text)
+        return true
     }
 
     fun selectModel() {
@@ -140,7 +161,7 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
         val input = sourceText()
         runOperation(R.string.generating, R.string.inference_failed, cancellable = true) {
             when (val result = summarizer.summarize(input)) {
-                is ApiResult.Success -> SummaryUiState(answer = result.data)
+                is ApiResult.Success -> summaryAnswer(result.data)
                 is ApiResult.Failure -> deviceFailure(result)
             }
         }
@@ -313,7 +334,10 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
 
     internal fun saveServer(url: String, model: String, key: String?) = runOperation {
         when (val result = personal.save(url, model, key)) {
-            is ApiResult.Success -> SummaryUiState(feedback = app.getString(R.string.server_saved), saved = true)
+            is ApiResult.Success -> {
+                (app as MadApplication).noticeSettingsChanged()
+                SummaryUiState(feedback = app.getString(R.string.server_saved), saved = true)
+            }
             is ApiResult.Failure -> serverFailure(result)
         }
     }
@@ -336,7 +360,7 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
         val source = sourceText()
         runOperation(cancellable = true) {
             when (val result = personal.summarize(source)) {
-                is ApiResult.Success -> SummaryUiState(answer = result.data)
+                is ApiResult.Success -> summaryAnswer(result.data)
                 is ApiResult.Failure -> serverFailure(result)
             }
         }
@@ -424,10 +448,15 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
                 SummaryUiState(feedback = app.getString(failure))
             }
         }
     }
+
+    private fun summaryAnswer(answer: String): SummaryUiState =
+        if (answer.isBlank()) SummaryUiState(feedback = app.getString(R.string.quick_summary_empty_result))
+        else SummaryUiState(answer = answer)
 
     private fun serverFailure(result: ApiResult.Failure): SummaryUiState {
         val message = when (result.detail) {

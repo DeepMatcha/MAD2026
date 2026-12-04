@@ -34,6 +34,8 @@ class CanvasSchoolBackend private constructor(
     internal suspend fun refreshDocuments(courseId: String): ApiResult<Unit> =
         rosterRefresh.withLock { documents.refresh(courseId) }
 
+    internal val syncIntervalMinutes: Int get() = store.state.value.settings.syncIntervalMinutes
+    internal suspend fun retire() = store.retire()
     internal fun dismissNotifications(context: Context) = PlannerAlarmReceiver.reconcile(context, store.namespace, emptyList())
 
     suspend fun refreshGoogleEvents(range: DateRange) = backend.refreshGoogleEvents(range)
@@ -101,11 +103,12 @@ class CanvasSchoolBackend private constructor(
             client: CanvasClient,
             device: OnDeviceTextEngine? = null,
             context: Context? = null,
+            schedule: suspend (Int) -> Unit = {},
         ): CanvasSchoolBackend = withContext(Dispatchers.IO) {
             val store = SchoolStore(file)
             val source = CanvasSchoolSource(client)
             val documents = CanvasDocuments(LocalSchoolRepository(store), store, client, context)
-            val backend = SchoolBackend.open(store, source, scope, Clock.systemUTC(), device, context, documents, schedule = {})
+            val backend = SchoolBackend.open(store, source, scope, Clock.systemUTC(), device, context, documents, schedule)
             CanvasSchoolBackend(store, source, backend, documents)
         }
     }

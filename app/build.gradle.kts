@@ -1,7 +1,21 @@
 
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+}
+
+val configuredSchoolBroker = providers.gradleProperty("MAD_SCHOOL_OAUTH_BASE_URL")
+    .orElse(providers.environmentVariable("MAD_SCHOOL_OAUTH_BASE_URL")).orNull.orEmpty().trim()
+val schoolBrokerBaseUrl = if (configuredSchoolBroker.isEmpty()) "" else {
+    val uri = URI(configuredSchoolBroker)
+    require(uri.scheme.equals("https", true) && uri.host != null && uri.userInfo == null &&
+        uri.port in -1..65535 && uri.port != 0 && uri.rawPath.trim('/').split('/').all {
+            it.matches(Regex("[A-Za-z0-9._~-]*")) && it != "." && it != ".."
+        } && !uri.rawPath.contains("//") &&
+        uri.rawQuery == null && uri.rawFragment == null) { "MAD_SCHOOL_OAUTH_BASE_URL must be an HTTPS base URL" }
+    "https://" + uri.host.lowercase() + (if (uri.port in setOf(-1, 443)) "" else ":" + uri.port) + uri.rawPath.trimEnd('/')
 }
 
 android {
@@ -9,6 +23,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
+        buildConfigField("String", "SCHOOL_OAUTH_BASE_URL", "\"$schoolBrokerBaseUrl\"")
         minSdk = 26
         applicationId = "org.deepmatcha.mad"
         targetSdk = 36
@@ -47,6 +62,5 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     // Compose Preview
     debugImplementation(libs.androidx.compose.ui.tooling)
-
     testImplementation(libs.junit)
 }

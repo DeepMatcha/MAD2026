@@ -196,6 +196,7 @@ internal class DemoFixtures(val today: LocalDate) {
         contentText = "Presentation groups will be announced in the next class.",
         source = schoolSource("courses/10/announcements/3"),
         fileInfo = null,
+        publishedAt = checkedAt.minusSeconds(86_400),
     )
     val resources = listOf(notice)
 

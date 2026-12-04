@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.deepmatcha.mad.backend.ai.OnDeviceTextEngine
+import org.deepmatcha.mad.backend.ai.NOTICE_LINE_INSTRUCTION
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 
@@ -45,6 +46,16 @@ class LiteRtTextEngine(
             automaticToolCalling = false,
             thinkingConfig = ThinkingConfig(enableThinking = false),
             maxOutputToken = 160,
+        ),
+    )
+
+    internal suspend fun summarizeNotice(source: String): ApiResult<String> = generate(
+        sequenceOf(noticePassage(source)), 2048,
+        ConversationConfig(
+            systemInstruction = Contents.of(NOTICE_LINE_INSTRUCTION),
+            automaticToolCalling = false,
+            thinkingConfig = ThinkingConfig(enableThinking = false),
+            maxOutputToken = 96,
         ),
     )
 

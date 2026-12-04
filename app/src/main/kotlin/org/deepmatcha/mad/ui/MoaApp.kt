@@ -17,8 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.SummaryActivity
-import org.deepmatcha.mad.ui.login.LoginScreen
 import org.deepmatcha.mad.ui.login.SchoolConnectionScreen
+import org.deepmatcha.mad.ui.login.TokenLoginScreen
 
 @Composable
 fun MoaApp() {
@@ -26,41 +26,47 @@ fun MoaApp() {
     val app = context.applicationContext as MadApplication
     val account by app.accountSession.state.collectAsState()
     val inDemo by app.inDemo.collectAsState()
-    var demoLogin by rememberSaveable { mutableStateOf(false) }
     var manageAccount by rememberSaveable { mutableStateOf(false) }
     val openAi = { context.startActivity(Intent(context, SummaryActivity::class.java)) }
-
-    BackHandler(enabled = demoLogin || manageAccount) {
-        demoLogin = false
+    val enterSampleDemo = {
         manageAccount = false
+        app.enterDemo("built-in-demo")
     }
+
+    BackHandler(enabled = manageAccount) { manageAccount = false }
     when {
         account.restoring -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-        (account.backend != null || inDemo) && !manageAccount -> key(account.backend, inDemo) {
-            MoaMainScreen(
-                isDemo = inDemo && account.backend == null,
-                onOpenAi = openAi,
-                onAccount = { manageAccount = true }
-            )
-        }
-        demoLogin && account.backend == null && !inDemo -> LoginScreen(onLoggedIn = {
-            demoLogin = false
-            app.enterDemo()
-        }, onBack = { demoLogin = false })
-        else -> SchoolConnectionScreen(
+        manageAccount -> SchoolConnectionScreen(
             app = app,
             account = account,
             inDemo = inDemo,
-            onDemoLogin = { demoLogin = true },
+            onDemoLogin = enterSampleDemo,
             onOpenAi = openAi,
-            onBack = if (inDemo || account.backend != null) ({ manageAccount = false }) else null,
+            onBack = { manageAccount = false },
             onExitDemo = {
-                manageAccount = false
                 app.exitDemo()
+                manageAccount = false
             },
             onAccountChanged = { manageAccount = false }
+        )
+        account.backend != null || inDemo -> key(account.backend, inDemo) {
+            MoaMainScreen(
+                isDemo = inDemo && account.backend == null,
+                onOpenAi = openAi,
+                onAccount = { manageAccount = true },
+                onQuickSummary = { notice ->
+                    context.startActivity(SummaryActivity.quickIntent(context, notice))
+                },
+            )
+        }
+        else -> TokenLoginScreen(
+            onSubmitToken = app.accountSession::connectToken,
+            onLoggedIn = { manageAccount = false },
+            onContinueDemo = enterSampleDemo,
+            onConnectionOptions = { manageAccount = true },
+            connectionError = account.error,
         )
     }
 }

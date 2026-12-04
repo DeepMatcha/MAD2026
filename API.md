@@ -27,7 +27,7 @@
 | `SourceRef` | `provider: Provider`, `externalId: String?`, `url: String?`, `remoteUpdatedAt: Instant?` | 알려진 출처 URL은 접근 권한이 없더라도 보존. URL 자체를 알 수 없을 때만 null. 중복 판별에는 원본 ID 우선. |
 | `Course` | `id: String`, `name: String`, `source: SourceRef`, `syncEnabled: Boolean`, `sync: SyncStatus` | 학교 과목. |
 | `Assignment` | `id: String`, `courseId: String`, `title: String`, `description: String?`, `submissionFormat: String?`, `submissionMethod: String?`, `gradingCriteria: String?`, `availableAt: KstMoment?`, `dueAt: KstMoment?`, `schoolCompleted: Boolean`, `userCompleted: Boolean`, `completed: Boolean`, `hidden: Boolean`, `source: SourceRef?` | `completed = schoolCompleted || userCompleted`. 사용자가 변경한 값은 원본과 분리해 우선 적용. |
-| `Resource` | `id: String`, `courseId: String`, `kind: ResourceKind`, `title: String`, `contentText: String?`, `source: SourceRef`, `fileInfo: FileInfo?` | 공지/과제/파일/강의 등의 원본 자료. 파일은 기본 메타데이터 비교. |
+| `Resource` | `id: String`, `courseId: String`, `kind: ResourceKind`, `title: String`, `contentText: String?`, `source: SourceRef`, `fileInfo: FileInfo?`, `attachments: List<SchoolFileLink>?`, `publishedAt: Instant?` | 공지/과제/파일/강의 등의 원본 자료. 공지 게시 시각은 원본에서 제공할 때만 설정. 파일은 기본 메타데이터 비교. |
 | `NoteItem` | `id: String`, `kind: NoteKind`, `courseId: String?`, `folderId: String?`, `title: String`, `body: String?`, `dateAt: KstMoment?`, `completed: Boolean`, `hidden: Boolean`, `link: NoteLink?`, `source: SourceRef?` | **Notes 탭 공통 표시 모델**. 학교 과제·공지에서 유래한 항목과 사용자 직접 추가한 메모를 한 목록으로 표시. `folderId`는 Notes 폴더, `courseId`는 학교 원본 과목을 가리킴. `dateAt == null`이면 **No Dates**에 분류. |
 | `NoteLink` | `entityKind: NoteLinkedKind`, `entityId: String` | 학교 유래 Notes가 기존 `Assignment` 또는 `Resource`를 가리키는 링크. Notes와 기존 원본 데이터를 별도로 중복 저장하지 않음. |
 | `NoteFolder` | `id: String`, `kind: FolderKind`, `sourceCourseId: String?`, `defaultName: String`, `displayName: String` | Notes 그룹/폴더. 학교 과목 기반 폴더는 `SCHOOL`, 직접 생성한 폴더는 `LOCAL`. 사용자 수정 이름은 `displayName`으로 관리하고 학교 과목 원본명은 보존. |
@@ -165,12 +165,17 @@ eClass 계정에서는 학교 과목·자료, Notes 폴더·메모, 캘린더·�
 | Function | args | return | 역할 |
 |---|---|---|---|
 | `observeIntegrations` | 없음 | `Flow<List<IntegrationStatus>>` | 학교·Google·AI 연결/오류 상태 |
-| `connectSchool` | `studentId: String, password: String` | `ApiResult<IntegrationStatus>` | 확인된 API 기반 ID/PW 인증. 구현 내부에서 세션/토큰 관리 |
-| `refreshSchoolAuth` | 없음 | `ApiResult<IntegrationStatus>` | 필요 시 재인증/세션 갱신 |
+| `connectSchool` | `studentId: String, password: String` | `ApiResult<IntegrationStatus>` | 데모 저장소의 합성 계정 인증 |
+| `CanvasAccountSession.connectToken` | `token: String` | `ApiResult<Unit>` | 데모에서 실제 eClass 연결에 사용하는 기존 Android 백엔드 진입점. 발급된 개인 액세스 토큰으로 본인 프로필을 검증한 뒤 계정 캐시를 열고 동기화를 시작한다. |
+| `refreshSchoolAuth` | 없음 | `ApiResult<IntegrationStatus>` | 데모 연동 상태 갱신. 실제 OAuth 액세스 토큰은 계정 세션이 중계 서버에서 갱신한다. |
 | `beginGoogleAuth` | 없음 | `ApiResult<AuthLaunchRequest>` | Android 공식 Google 인증 UI 호출 준비 |
 | `completeGoogleAuth` | `result: GoogleAuthResult` | `ApiResult<IntegrationStatus>` | Android 인증 결과 연동 |
 | `disconnectGoogle` | 없음 | `ApiResult<Unit>` | Google 연결 해제 |
 | `testIntegration` | `provider: Provider` | `ApiResult<ConnectionTestResult>` | 연결·권한 검사 |
+
+토큰 화면의 `onSubmitToken: suspend (String) -> ApiResult<Unit>`에는 `app.accountSession::connectToken`을 연결한다. 성공 이후 진행 중인 최초 동기화는 `accountSession.state`의 `syncing`으로 관찰한다. 이미 발급된 토큰만 입력받는다. 토큰은 검증 후 기기에 암호화해 저장하고, 만료 또는 거부 시 입력 화면에서 새 토큰으로 연결한다.
+
+학교에서 별도로 승인한 키를 사용하는 브라우저 로그인 설정은 [학교 OAuth 중계](school-oauth/README.md)에 있다.
 
 `AuthLaunchRequest` 및 `GoogleAuthResult`는 Android 인증 라이브러리의 플랫폼 값을 감싸는 타입이다. UI는 로그인 화면/승인만 수행하고, 토큰 관리와 원격 데이터 접근은 연결 계층이 담당한다.
 

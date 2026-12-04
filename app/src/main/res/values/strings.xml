@@ -44,6 +44,7 @@
     <string name="remove_server_key">저장된 API 키 지우기</string>
     <string name="save_server">서버 저장</string>
     <string name="test_server">저장한 서버 연결 확인</string>
+    <string name="allow_notice_server">홈에서 최신 학교 공지를 요약할 때 공지 제목과 본문을 이 서버로 자동 전송하도록 허용</string>
     <string name="server_saved">서버 설정을 저장했습니다.</string>
     <string name="server_checked">저장한 서버에서 모델 목록을 확인했습니다.</string>
     <string name="server_config_required">서버 주소를 먼저 저장해 주세요.</string>
@@ -63,7 +64,6 @@
     <string name="crawl_step_limit">탐색 한도 안에서 답을 찾지 못했습니다. 시작 페이지나 질문을 좁혀 주세요.</string>
     <string name="crawl_sources">읽은 페이지</string>
     <string name="operation_cancelled">작업을 취소했습니다.</string>
-    <string name="e2b">E2B</string>
     <string name="e4b">E4B</string>
     <string name="mode_compare">내 수업 문서 일정 비교</string>
     <string name="compare_notice">개인 AI 서버가 자료 목록에서 문서를 골라 필요한 본문을 읽고 일정을 비교합니다. 기기의 PDF도 추가할 수 있습니다.</string>
@@ -98,4 +98,26 @@
     <string name="scan_done">일정 발견 %1$d건 · 일정 없음 %2$d건 · 검사 실패 %3$d건</string>
     <string name="document_heading_body">제목 · 본문</string>
     <string name="document_with_length">%1$s · %2$d자</string>
+    <string name="latest_notice_summary">최신 공지 요약</string>
+    <string name="notice_summary_device">기기에서 생성한 요약</string>
+    <string name="notice_summary_server">개인 서버에서 생성한 요약</string>
+    <string name="notice_summary_excerpt">원문 발췌</string>
+    <string name="notice_summary_loading">최신 공지를 요약하고 있어요.</string>
+    <string name="notice_summary_empty">요약할 공지가 없습니다.</string>
+    <string name="notice_summary_unavailable">공지 요약을 불러오지 못했습니다.</string>
+    <string name="quick_back">뒤로 가기</string>
+    <string name="quick_summary_title">자료 요약</string>
+    <string name="quick_summary_model">사용할 모델</string>
+    <string name="quick_summary_source">요약할 본문</string>
+    <string name="quick_summary_result">요약 결과</string>
+    <string name="quick_summary_placeholder">실행한 요약 결과가 여기에 표시됩니다.</string>
+    <string name="quick_summarize">요약하기</string>
+    <string name="quick_server_label">OpenAI 호환 개인 서버</string>
+    <string name="quick_server_settings">개인 서버 설정</string>
+    <string name="quick_server_default_model">서버의 첫 번째 모델</string>
+    <string name="quick_server_consent">요약하기를 누르면 입력한 자료를 설정한 개인 서버로 보냅니다.</string>
+    <string name="quick_source_picker">학교 자료 선택</string>
+    <string name="quick_no_resources">동기화한 자료가 없습니다. 본문을 직접 입력할 수 있습니다.</string>
+    <string name="quick_summary_empty_result">모델이 요약을 반환하지 않았습니다. 자료를 확인한 뒤 다시 시도해 주세요.</string>
+    <string name="retry_notice_summary">공지 요약 다시 시도</string>
 </resources>

@@ -2,22 +2,17 @@ package org.deepmatcha.mad.ui.login
 
 import org.deepmatcha.mad.contract.ApiErrorCode
 
-/**
- * Placeholder URL for the CAU eClass token settings page.
- * Verify the exact path after signing in to CAU eClass.
- */
+// Use the same official profile settings link as the account management screen.
 internal const val ECLASS_SETTINGS_URL = "https://eclass3.cau.ac.kr/profile/settings"
 
 private val LEADING_BEARER_PREFIX = Regex("^(?i)bearer(\\s+|$)")
-private val LINE_BREAKS = Regex("[\\r\\n]+")
 
 /**
- * Strips leading/trailing whitespace, accidental line breaks, and a leading
- * "Bearer " prefix (case-insensitive) so pasted tokens match backend validation.
+ * Removes a leading Bearer scheme and whitespace inserted when a token is copied.
  */
 internal fun sanitizeAccessToken(raw: String): String {
     val withoutBearer = raw.trim().replaceFirst(LEADING_BEARER_PREFIX, "")
-    return withoutBearer.replace(LINE_BREAKS, "").trim()
+    return withoutBearer.filterNot(Char::isWhitespace)
 }
 
 /**

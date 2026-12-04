@@ -11,7 +11,7 @@ class TokenLoginLogicTest {
     @Test
     fun sanitizeAccessToken_trimsWhitespaceAndLineBreaks() {
         assertEquals("abc~123", sanitizeAccessToken("  abc~123 \n "))
-        assertEquals("abc~123", sanitizeAccessToken("abc\r\n~123"))
+        assertEquals("abc~123", sanitizeAccessToken("abc\r\n  ~123"))
     }
 
     @Test

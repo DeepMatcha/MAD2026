@@ -1,6 +1,8 @@
 package org.deepmatcha.mad.ui.login
 
+import android.app.Activity
 import android.content.ClipboardManager
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,7 +43,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,7 +83,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import org.deepmatcha.mad.MadApplication
+import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 
 // Colors and sizing match the existing MOA LoginScreen Figma tokens.
@@ -99,40 +104,6 @@ private val SurfaceBorder = Color(0xFFECEEF3)
 private val OnBlue = Color(0xFFF5F5F5)
 
 /**
- * Compatibility entry point used by [org.deepmatcha.mad.ui.MoaApp].
- * Delegates UI state and rendering to [TokenLoginScreen] so callers can wire
- * a dedicated token-auth backend without touching the screen layout.
- */
-@Composable
-fun LoginScreen(
-    onLoggedIn: () -> Unit,
-    modifier: Modifier = Modifier,
-    onContinueDemo: (() -> Unit)? = null
-) {
-    val context = LocalContext.current
-    val dependencies = remember(context.applicationContext) {
-        (context.applicationContext as MadApplication).dependencies
-    }
-
-    TokenLoginScreen(
-        onSubmitToken = { token ->
-            when (
-                val result = dependencies.integrations.connectSchool(
-                    studentId = "eclass-token",
-                    password = token
-                )
-            ) {
-                is ApiResult.Success -> ApiResult.Success(Unit)
-                is ApiResult.Failure -> result
-            }
-        },
-        onLoggedIn = onLoggedIn,
-        modifier = modifier,
-        onContinueDemo = onContinueDemo
-    )
-}
-
-/**
  * eClass access-token login screen.
  * Holds only UI state (token input, visibility, guide expansion, loading, error)
  * and delegates connection and demo-entry actions through callbacks.
@@ -143,12 +114,21 @@ fun TokenLoginScreen(
     onLoggedIn: () -> Unit,
     modifier: Modifier = Modifier,
     onContinueDemo: (() -> Unit)? = null,
-    onOpenEClassSettings: (() -> Unit)? = null
+    onOpenEClassSettings: (() -> Unit)? = null,
+    onConnectionOptions: (() -> Unit)? = null,
+    connectionError: ApiErrorCode? = null
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+    DisposableEffect(context) {
+        val window = (context as? Activity)?.window
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        val alreadySecure = window?.let { it.attributes.flags and flag != 0 } == true
+        window?.addFlags(flag)
+        onDispose { if (!alreadySecure) window?.clearFlags(flag) }
+    }
 
     // Keep the token only in memory (not rememberSaveable) and never log it.
     var token by remember { mutableStateOf("") }
@@ -157,6 +137,9 @@ fun TokenLoginScreen(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<TokenLoginError?>(null) }
     var submitJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(connectionError) {
+        if (connectionError != null && !loading) error = mapTokenLoginError(connectionError)
+    }
 
     val sanitizedToken = sanitizeAccessToken(token)
     val fieldError = error as? TokenLoginError.FieldError
@@ -201,14 +184,15 @@ fun TokenLoginScreen(
     fun submit() {
         if (!canSubmit) return
         val submitted = sanitizedToken
+        loading = true
         focusManager.clearFocus()
 
         val job = scope.launch {
-            loading = true
             error = null
             try {
                 when (val result = onSubmitToken(submitted)) {
                     is ApiResult.Success -> {
+                        token = ""
                         loading = false
                         onLoggedIn()
                     }
@@ -219,9 +203,11 @@ fun TokenLoginScreen(
                     }
                 }
             } catch (cancelled: CancellationException) {
-                loading = false
                 throw cancelled
+            } catch (_: Exception) {
+                error = mapTokenLoginError(ApiErrorCode.INTERNAL)
             } finally {
+                loading = false
                 submitJob = null
             }
         }
@@ -388,6 +374,11 @@ fun TokenLoginScreen(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
+                    }
+                }
+                if (onConnectionOptions != null) {
+                    TextButton(onClick = onConnectionOptions, enabled = !loading) {
+                        Text("학교 계정 연결 옵션")
                     }
                 }
             }

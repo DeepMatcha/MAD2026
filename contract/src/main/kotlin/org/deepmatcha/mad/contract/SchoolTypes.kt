@@ -40,6 +40,8 @@ data class Resource(
     val source: SourceRef,
     val fileInfo: FileInfo?,
     val attachments: List<SchoolFileLink>? = null,
+    /** Publication time supplied by the source, when available. */
+    val publishedAt: Instant? = null,
 )
 
 data class FileInfo(

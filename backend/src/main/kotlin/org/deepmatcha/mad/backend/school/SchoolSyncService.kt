@@ -12,6 +12,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.JobKind
@@ -29,6 +31,26 @@ import org.deepmatcha.mad.contract.SourceRef
 import org.deepmatcha.mad.contract.SyncService
 import org.deepmatcha.mad.contract.SyncState
 import org.deepmatcha.mad.contract.SyncStatus
+
+/** Only cancel work this caller actually enqueued, never an overlapping foreground job. */
+internal suspend fun SyncService.awaitSchoolSync(courseIds: List<String>? = null): ApiResult<JobState> {
+    var startedId: String? = null
+    try {
+        currentCoroutineContext().ensureActive()
+        val started = withContext(NonCancellable) {
+            startSync(courseIds = courseIds).also { if (it is ApiResult.Success) startedId = it.data }
+        }
+        return when (started) {
+            is ApiResult.Failure -> started
+            is ApiResult.Success -> ApiResult.Success(observeSyncJob(started.data).first {
+                it.state != JobStatus.QUEUED && it.state != JobStatus.RUNNING
+            })
+        }
+    } catch (cancelled: CancellationException) {
+        startedId?.let { withContext(NonCancellable) { cancelSync(it) } }
+        throw cancelled
+    }
+}
 
 /** One durable attempt. Failed courses stay in [remainingCourseIds] for retry. */
 internal data class StoredSyncJob(
@@ -127,6 +149,8 @@ internal class SchoolSyncService(
 
     private suspend fun runJob(job: StoredSyncJob) {
         try {
+            // Return the cancellable job ID before an undispatched worker reaches blocking network I/O.
+            yield()
             val result = syncCourses(job)
             if (result is ApiResult.Failure) failJob(job.id, result.code)
         } catch (cancelled: CancellationException) {

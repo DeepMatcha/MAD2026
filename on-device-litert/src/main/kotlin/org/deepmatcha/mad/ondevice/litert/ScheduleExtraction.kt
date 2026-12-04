@@ -25,7 +25,8 @@ internal suspend fun selectScheduleEvidence(
     var readAny = false
     val heading = title.replace('\n', ' ').replace('\r', ' ').take(64)
     for ((label, text) in sections) {
-        val selected = mutableListOf<IntRange>()
+        val selected = mutableSetOf<IntRange>()
+        val separations = mutableSetOf<IntRange>()
         val sourceRows = scheduleRows(text).toList()
         for (rows in scheduleWindows(text, sourceRows)) {
             readAny = true
@@ -37,17 +38,26 @@ internal suspend fun selectScheduleEvidence(
             }
             val pairs = parseLinePairs(selectLines(passage), rows.size)
                 ?: return ApiResult.Failure(ApiErrorCode.PARSE_FAILED, true, "schedule_selection")
-            for (pair in pairs) selected += groundedModelLines(text, rows, pair, title)
+            val offset = sourceRows.binarySearchBy(rows.first().first) { it.first }
+            val cited = pairs.map { (offset + it.first - 1)..(offset + it.last - 1) }.distinct().sortedBy { it.first }
+            selected.addAll(cited)
+            for ((left, right) in cited.zipWithNext()) {
+                if (left.last < right.first) separations += left.last until right.first
+            }
         }
-        selected += explicitScheduleLines(text, sourceRows)
-        // Merge overlapping selections from neighboring windows by source coordinates.
-        val merged = mutableListOf<IntRange>()
-        for (range in selected.sortedBy { it.first }) {
-            val previous = merged.lastOrNull()
-            if (previous == null || range.first > previous.last) merged += range
-            else merged[merged.lastIndex] = previous.first..maxOf(previous.last, range.last)
+        val lines = sourceRows.map(text::substring)
+        val regions = groundedModelLines(lines, selected, separations, title).toMutableList()
+        val covered = BooleanArray(lines.size)
+        for (range in regions) for (i in range) covered[i] = true
+        // The deterministic pass supplements omissions; it never joins separate model evidence.
+        for (range in explicitScheduleLines(lines)) {
+            if (range.any { covered[it] } || (range.first until range.last).any { (it..it) in separations }) continue
+            regions += range
+            for (i in range) covered[i] = true
         }
-        for (range in merged) evidence += ScheduleEvidence(label, text.substring(range))
+        for (range in regions.sortedBy { it.first }) {
+            evidence += ScheduleEvidence(label, text.substring(sourceRows[range.first].first..sourceRows[range.last].last))
+        }
     }
     if (!readAny) return ApiResult.Failure(ApiErrorCode.INVALID_ARGUMENT, false, "schedule_empty_document")
     return ApiResult.Success(evidence.distinct())

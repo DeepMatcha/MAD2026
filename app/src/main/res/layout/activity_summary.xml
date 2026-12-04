@@ -20,13 +20,6 @@
         </RadioGroup>
         <LinearLayout android:id="@+id/device_config" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical">
-            <RadioGroup android:id="@+id/model_choices" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:saveEnabled="false">
-                <RadioButton android:id="@+id/choice_e2b" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:saveEnabled="false" android:text="@string/e2b" />
-                <RadioButton android:id="@+id/choice_e4b" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:saveEnabled="false" android:text="@string/e4b" />
-            </RadioGroup>
             <TextView android:id="@+id/model_size" android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
             <Button android:id="@+id/use_model" android:layout_width="wrap_content" android:layout_height="wrap_content" />
@@ -59,6 +52,9 @@
                 <Button android:id="@+id/test_server" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:text="@string/test_server" />
             </LinearLayout>
+            <CheckBox android:id="@+id/allow_notice_server" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="48dp" android:saveEnabled="false"
+                android:text="@string/allow_notice_server" android:visibility="gone" />
         </LinearLayout>
         <LinearLayout android:id="@+id/summary_input" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical">

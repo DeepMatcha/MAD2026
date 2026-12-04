@@ -5,6 +5,7 @@ import androidx.compose.material3.Icon
 import org.deepmatcha.mad.ui.notes.LocalNoteActionsDialog
 import org.deepmatcha.mad.contract.NoteKind
 import org.deepmatcha.mad.contract.ApiResult
+import org.deepmatcha.mad.LatestNoticeBrief
 import org.deepmatcha.mad.MadApplication
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
@@ -34,7 +35,12 @@ import org.deepmatcha.mad.ui.weekly.WeeklyScreen
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun MoaMainScreen(isDemo: Boolean, onOpenAi: () -> Unit, onAccount: () -> Unit) {
+internal fun MoaMainScreen(
+    isDemo: Boolean,
+    onOpenAi: () -> Unit,
+    onAccount: () -> Unit,
+    onQuickSummary: (LatestNoticeBrief?) -> Unit,
+) {
     val context = LocalContext.current
     val dependencies = remember(context.applicationContext) {
         (context.applicationContext as MadApplication).dependencies
@@ -132,6 +138,7 @@ fun MoaMainScreen(isDemo: Boolean, onOpenAi: () -> Unit, onAccount: () -> Unit) 
                         isDemo = isDemo,
                         onSettingsClick = onAccount,
                         onOpenAi = onOpenAi,
+                        onQuickSummary = onQuickSummary,
                         onTaskClick = { assignmentId ->
                             selectedAssignmentId = assignmentId
                         },

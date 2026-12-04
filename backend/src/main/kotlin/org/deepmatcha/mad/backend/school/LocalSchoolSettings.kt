@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.backend.school
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -48,8 +49,12 @@ internal class LocalSchoolSettings(
             if (result is ApiResult.Success && patch.syncIntervalMinutes is PatchField.Set) {
                 try {
                     schedule(result.data.syncIntervalMinutes)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: IllegalStateException) {
                     return@withContext ApiResult.Failure(ApiErrorCode.INTERNAL, retryable = true)
+                } catch (_: SecurityException) {
+                    return@withContext ApiResult.Failure(ApiErrorCode.FORBIDDEN, retryable = false)
                 }
             }
             result

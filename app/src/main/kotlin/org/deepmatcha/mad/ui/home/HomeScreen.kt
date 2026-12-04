@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -20,32 +23,130 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import org.deepmatcha.mad.R
+import org.deepmatcha.mad.LatestNoticeBrief
+import org.deepmatcha.mad.LatestNoticeState
 import org.deepmatcha.mad.MadApplication
+import org.deepmatcha.mad.NoticeSummaryOrigin
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.CalendarItemPatch
 import org.deepmatcha.mad.contract.CalendarKind
+import org.deepmatcha.mad.contract.CalendarRepository
 import org.deepmatcha.mad.contract.DateRange
 import org.deepmatcha.mad.contract.WorkSummary
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
+import org.deepmatcha.mad.contract.PendingChange
 import org.deepmatcha.mad.ui.components.Calendar
 import org.deepmatcha.mad.ui.components.TaskCard
 import org.deepmatcha.mad.ui.components.TaskUiModel
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.LocalDate
 import java.time.ZoneId
+
 @Composable
-fun HomeScreen(
+private fun NoticeSummaryCard(
+    state: LatestNoticeState,
+    onRetry: () -> Unit,
+    onSummarize: (LatestNoticeBrief?) -> Unit,
+) {
+    val brief = (state as? LatestNoticeState.Ready)?.brief
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.latest_notice_summary), fontWeight = FontWeight.Bold)
+            if (brief != null) {
+                Text(brief.title, fontWeight = FontWeight.SemiBold)
+                Text(brief.line.text)
+                Text(
+                    stringResource(when (brief.line.origin) {
+                        NoticeSummaryOrigin.ON_DEVICE -> R.string.notice_summary_device
+                        NoticeSummaryOrigin.PERSONAL_SERVER -> R.string.notice_summary_server
+                        NoticeSummaryOrigin.EXCERPT -> R.string.notice_summary_excerpt
+                    }),
+                    fontSize = 12.sp,
+                )
+            } else when (state) {
+                LatestNoticeState.Loading -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(stringResource(R.string.notice_summary_loading))
+                }
+                LatestNoticeState.Unavailable -> Text(stringResource(R.string.notice_summary_unavailable))
+                else -> Text(stringResource(R.string.notice_summary_empty))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onSummarize(brief) }) { Text(stringResource(R.string.quick_summarize)) }
+                if (state == LatestNoticeState.Unavailable) {
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.retry_notice_summary)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingChangeCard(
+    change: PendingChange,
+    title: String?,
+    calendar: CalendarRepository,
+    enabled: Boolean,
+    failed: Boolean,
+    onResolve: (Boolean) -> Unit
+) {
+    val fallbackTitle by produceState<String?>(null, calendar, change.itemId, title) {
+        if (title == null) {
+            when (val item = calendar.getCalendarItem(change.itemId)) {
+                is ApiResult.Success -> value = item.data.title
+                is ApiResult.Failure -> Unit
+            }
+        }
+    }
+    val field = when (change.field) {
+        "dueAt" -> "마감일"
+        "availableAt" -> "제출 시작일"
+        "startAt" -> "시작일"
+        "endAt" -> "종료일"
+        else -> "날짜"
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(title ?: fallbackTitle ?: "학교 일정", fontWeight = FontWeight.Bold)
+            Text("기존 $field: ${change.oldValue?.replace('T', ' ') ?: "날짜 없음"}")
+            Text("제안된 $field: ${change.newValue?.replace('T', ' ') ?: "날짜 없음"}")
+            Text("거부하면 기존 날짜를 유지해요.", fontSize = 13.sp)
+            if (failed) Text("변경을 처리하지 못했어요. 다시 시도해 주세요.", color = MoaRed)
+            Row {
+                TextButton(enabled = enabled, onClick = { onResolve(false) }) { Text("거부") }
+                TextButton(enabled = enabled, onClick = { onResolve(true) }) { Text("승인") }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HomeScreen(
     isDemo: Boolean,
     onOpenAi: () -> Unit,
+    onQuickSummary: (LatestNoticeBrief?) -> Unit,
     onSettingsClick: () -> Unit,
     onTaskClick: (String) -> Unit = {},
     onLocalNoteClick: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
 
-    val dependencies = remember {
-        (context.applicationContext as MadApplication).dependencies
+    val app = context.applicationContext as MadApplication
+    val dependencies = remember(app) { app.dependencies }
+    val latestNotice by app.latestNoticeSummary.collectAsState()
+    val owner = app.noticeOwner
+    val state = latestNotice
+    val notice = when {
+        owner == null -> LatestNoticeState.Empty
+        state is LatestNoticeState.Ready && state.owner != owner -> LatestNoticeState.Loading
+        else -> state
     }
 
     val today = remember {
@@ -97,6 +198,17 @@ fun HomeScreen(
         dependencies.calendar.observeWorkSummary(summaryRange)
     }.collectAsState(initial = WorkSummary(0, 0, 0, 0))
 
+    val pendingChanges by remember(dependencies) {
+        dependencies.calendar.observePendingChanges()
+    }.collectAsState(initial = emptyList())
+    var reviewExpanded by rememberSaveable { mutableStateOf(false) }
+    var resolvingId by remember { mutableStateOf<String?>(null) }
+    var failedChangeId by remember { mutableStateOf<String?>(null) }
+
+    // A pending school change may refer to an assignment outside the visible date range.
+    val assignments by remember(dependencies) {
+        dependencies.school.observeAssignments(includeCompleted = true, includeHidden = true)
+    }.collectAsState(initial = emptyList())
     // Notes are observed only to identify projected local notes and their folders.
     // Home does NOT create separate CalendarItems or duplicate calendar entries.
     val notes by remember(dependencies) {
@@ -127,17 +239,29 @@ fun HomeScreen(
     val dates = displayedItems.map { it.startAt.date }.distinct()
     val hasAnyTask = displayedItems.isNotEmpty()
 
-    LaunchedEffect(selectedDate, hasAnyTask, scrollAfterDateSelection) {
+    val pendingRowCount = if (pendingChanges.isEmpty()) 0 else 1 + if (reviewExpanded) pendingChanges.size else 0
+    LaunchedEffect(selectedDate, hasAnyTask, scrollAfterDateSelection, pendingRowCount) {
         if (scrollAfterDateSelection) {
-            // Header (0), Calendar (1), School task summary (2), optional error (3).
-            // Scroll directly to the first applicable date section.
-            val itemIndex = if (hasAnyTask) {
-                3 + (if (errorMessage != null) 1 else 0)
-            } else {
-                2
-            }
+            // The pending review header and its expanded cards appear before the calendar.
+            val summaryIndex = 2 + pendingRowCount
+            val itemIndex = if (hasAnyTask) summaryIndex + 1 + (if (errorMessage != null) 1 else 0) else summaryIndex
             listState.animateScrollToItem(itemIndex)
             scrollAfterDateSelection = false
+        }
+    }
+
+    fun resolve(changeId: String, approve: Boolean) {
+        if (resolvingId != null) return
+        resolvingId = changeId
+        failedChangeId = null
+        scope.launch {
+            try {
+                if (dependencies.calendar.resolvePendingChange(changeId, approve) is ApiResult.Failure) {
+                    failedChangeId = changeId
+                }
+            } finally {
+                resolvingId = null
+            }
         }
     }
 
@@ -189,6 +313,30 @@ fun HomeScreen(
                     Text(if (isDemo) "데모 계정" else "학교 계정")
                 }
                 TextButton(onClick = onOpenAi) { Text(stringResource(R.string.summary_title)) }
+            }
+            NoticeSummaryCard(notice, app::noticeSettingsChanged, onQuickSummary)
+        }
+
+        if (pendingChanges.isNotEmpty()) {
+            item(key = "pending-header") {
+                TextButton(onClick = { reviewExpanded = !reviewExpanded }) {
+                    val action = if (reviewExpanded) "접기" else "확인하기"
+                    Text("학교 일정 변경 ${pendingChanges.size}건 $action")
+                }
+            }
+            if (reviewExpanded) {
+                items(pendingChanges, key = { "change-${it.id}" }) { change ->
+                    val title = assignments.firstOrNull { it.id == change.itemId }?.title
+                        ?: calendarItems.firstOrNull { it.id == change.itemId }?.title
+                    PendingChangeCard(
+                        change = change,
+                        title = title,
+                        calendar = dependencies.calendar,
+                        enabled = resolvingId == null,
+                        failed = failedChangeId == change.id,
+                        onResolve = { approve -> resolve(change.id, approve) }
+                    )
+                }
             }
         }
 

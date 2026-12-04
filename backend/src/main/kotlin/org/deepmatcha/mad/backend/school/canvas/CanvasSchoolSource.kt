@@ -42,8 +42,17 @@ internal class CanvasSchoolSource(private val client: CanvasClient) : SchoolAssi
         val notices = rows.map { row ->
             val id = row.id("id") ?: return invalidResponse()
             val title = row.text("title") ?: return invalidResponse()
-            Resource("notice:$localId:$id", localId, ResourceKind.NOTICE, title, row.text("message"),
-                SourceRef(Provider.SCHOOL, id, "$CANVAS_WEB/courses/$externalId/discussion_topics/$id", row.text("updated_at")?.toInstant()), null, row.schoolFileLinks())
+            Resource(
+                id = "notice:$localId:$id",
+                courseId = localId,
+                kind = ResourceKind.NOTICE,
+                title = title,
+                contentText = row.text("message"),
+                source = SourceRef(Provider.SCHOOL, id, "$CANVAS_WEB/courses/$externalId/discussion_topics/$id", row.text("updated_at")?.toInstant()),
+                fileInfo = null,
+                attachments = row.schoolFileLinks(),
+                publishedAt = row.text("posted_at")?.toInstant(),
+            )
         }
         if (notices.distinctBy { it.id }.size != notices.size) return invalidResponse()
         return ApiResult.Success(notices)

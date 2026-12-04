@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +49,6 @@ import org.deepmatcha.mad.backend.CanvasAccountState
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 
-private const val ECLASS_PROFILE = "https://eclass3.cau.ac.kr/profile/settings"
 
 @Composable
 internal fun SchoolConnectionScreen(
@@ -67,7 +67,8 @@ internal fun SchoolConnectionScreen(
     var pending by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     val connected = account.backend != null
-    val busy = pending || account.syncing
+    val browserLogin by app.schoolLogin.ui.collectAsState()
+    val busy = pending || account.syncing || browserLogin.busy
 
     fun runAction(
         success: String,
@@ -121,21 +122,35 @@ internal fun SchoolConnectionScreen(
                     Button(onClick = {
                         runAction("학교 자료를 동기화했습니다.") { app.accountSession.refresh() }
                     }, enabled = !busy) { Text("학교 자료 동기화") }
-                } else if (BuildConfig.DEBUG) {
-                    Text("이 기기에서 본인 계정을 테스트하려면 중앙대학교 eClass에 로그인한 뒤 개인 설정에서 액세스 토큰을 발급하세요.")
+                } else if (app.schoolLogin.configured) {
+                    Text("중앙대학교 포털 로그인 화면에서 ID와 비밀번호를 입력하고 eClass 연결을 승인해 주세요.")
                 } else {
-                    Text("학교 자료는 eClass에서 확인할 수 있습니다. 이 배포본에는 학교 계정 연동이 설정되어 있지 않습니다.")
+                    Text("eClass 개인 설정에서 발급한 액세스 토큰으로 연결할 수 있습니다.")
+                }
+                if (app.schoolLogin.configured) {
+                    if (browserLogin.pending) {
+                        Button(onClick = { app.applicationScope.launch { app.schoolLogin.complete() } },
+                            enabled = !busy) { Text("학교 로그인 연결 확인") }
+                        TextButton(onClick = { app.schoolLogin.cancel() }, enabled = !busy) { Text("로그인 요청 취소") }
+                    } else {
+                        Button(onClick = { app.applicationScope.launch { app.schoolLogin.start(context.applicationContext) } },
+                            enabled = !busy) {
+                            Text(if (connected) "학교 ID·비밀번호로 다시 연결" else "학교 ID·비밀번호로 로그인")
+                        }
+                    }
+                    browserLogin.message?.let { Text(it) }
                 }
                 OutlinedButton(onClick = {
                     try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ECLASS_PROFILE)).apply {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ECLASS_SETTINGS_URL)).apply {
                             addCategory(Intent.CATEGORY_BROWSABLE)
                         })
                     } catch (_: ActivityNotFoundException) {
                         feedback = "eClass를 열 브라우저를 찾지 못했습니다."
                     }
                 }) { Text("학교 공식 eClass 열기") }
-                if (BuildConfig.DEBUG) {
+                if (!browserLogin.pending) {
+                    if (!connected && !tokenForm) Text("개인 액세스 토큰이 있다면 이 기기에서 직접 연결할 수도 있습니다.")
                     if (tokenForm) {
                         PersonalTokenForm(
                             enabled = !busy,
@@ -149,11 +164,11 @@ internal fun SchoolConnectionScreen(
                         )
                     } else {
                         OutlinedButton(onClick = { tokenForm = true }, enabled = !busy) {
-                            Text(if (connected) "새 토큰으로 다시 연결" else "본인 테스트용 토큰 입력")
+                            Text(if (connected) "새 토큰으로 다시 연결" else "eClass 액세스 토큰 입력")
                         }
                     }
                 }
-                if (connected || account.error != null) {
+                if ((connected || account.error != null) && !browserLogin.pending) {
                     TextButton(onClick = {
                         runAction("이 기기의 계정 연결을 해제했습니다.", onAccountChanged) {
                             app.accountSession.disconnect()
@@ -165,7 +180,7 @@ internal fun SchoolConnectionScreen(
         if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         (feedback ?: account.error?.let(::connectionError))?.let { Text(it) }
         OutlinedButton(onClick = onOpenAi) { Text(stringResource(R.string.summary_title)) }
-        if (!inDemo && !connected) {
+        if (!inDemo && !connected && !browserLogin.pending) {
             if (BuildConfig.DEBUG) {
                 OutlinedButton(onClick = {
                     if (!busy) {
