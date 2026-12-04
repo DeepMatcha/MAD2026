@@ -103,6 +103,7 @@ fun WeeklyTaskList(
     localNoteIds: Set<String>,
     onAssignmentClick: (String) -> Unit,
     onLocalNoteClick: (String) -> Unit,
+    onEventClick: (CalendarItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -172,7 +173,7 @@ fun WeeklyTaskList(
                             showDeadline = item.kind == CalendarKind.ASSIGNMENT && !isNote,
                             canComplete = item.assignmentId != null ||
                                 isNote || item.origin == Origin.USER,
-                            canOpen = item.assignmentId != null || isNote
+                            canOpen = item.assignmentId != null || isNote || item.kind == CalendarKind.EVENT
                         )
                     },
                     onTaskClick = { id ->
@@ -182,6 +183,7 @@ fun WeeklyTaskList(
                         when {
                             assignmentId != null -> onAssignmentClick(assignmentId)
                             item.id in localNoteIds -> onLocalNoteClick(item.id)
+                            item.kind == CalendarKind.EVENT -> onEventClick(item)
                         }
                     },
                     onToggleCompleted = { id, checked ->

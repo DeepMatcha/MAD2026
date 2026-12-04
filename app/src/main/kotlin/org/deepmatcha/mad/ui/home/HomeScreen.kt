@@ -2,15 +2,21 @@ package org.deepmatcha.mad.ui.home
 
 import org.deepmatcha.mad.contract.NoteKind
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -19,15 +25,18 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.contract.ApiResult
+import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.CalendarItemPatch
 import org.deepmatcha.mad.contract.CalendarKind
 import org.deepmatcha.mad.contract.DateRange
 import org.deepmatcha.mad.contract.WorkSummary
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
+import org.deepmatcha.mad.ui.calendar.PendingChangesBanner
 import org.deepmatcha.mad.ui.components.Calendar
 import org.deepmatcha.mad.ui.components.TaskCard
 import org.deepmatcha.mad.ui.components.TaskUiModel
+import org.deepmatcha.mad.ui.theme.MoaBlue
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.LocalDate
 import java.time.ZoneId
@@ -36,7 +45,10 @@ fun HomeScreen(
     userName: String = "Serena",
     onSettingsClick: () -> Unit = {},
     onTaskClick: (String) -> Unit = {},
-    onLocalNoteClick: (String) -> Unit = {}
+    onLocalNoteClick: (String) -> Unit = {},
+    onEventClick: (CalendarItem) -> Unit = {},
+    onAddEventClick: (LocalDate) -> Unit = {},
+    onPendingChangesClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -93,6 +105,10 @@ fun HomeScreen(
         dependencies.calendar.observeWorkSummary(summaryRange)
     }.collectAsState(initial = WorkSummary(0, 0, 0, 0))
 
+    val pendingChanges by remember(dependencies) {
+        dependencies.calendar.observePendingChanges()
+    }.collectAsState(initial = emptyList())
+
     // Notes are observed only to identify projected local notes and their folders.
     // Home does NOT create separate CalendarItems or duplicate calendar entries.
     val notes by remember(dependencies) {
@@ -123,14 +139,15 @@ fun HomeScreen(
     val dates = displayedItems.map { it.startAt.date }.distinct()
     val hasAnyTask = displayedItems.isNotEmpty()
 
-    LaunchedEffect(selectedDate, hasAnyTask, scrollAfterDateSelection) {
+    LaunchedEffect(selectedDate, hasAnyTask, scrollAfterDateSelection, pendingChanges.size) {
         if (scrollAfterDateSelection) {
-            // Header (0), Calendar (1), School task summary (2), optional error (3).
+            // Header (0), Calendar (1), optional pending banner, School task summary, optional error.
             // Scroll directly to the first applicable date section.
+            val pendingOffset = if (pendingChanges.isNotEmpty()) 1 else 0
             val itemIndex = if (hasAnyTask) {
-                3 + (if (errorMessage != null) 1 else 0)
+                3 + pendingOffset + (if (errorMessage != null) 1 else 0)
             } else {
-                2
+                2 + pendingOffset
             }
             listState.animateScrollToItem(itemIndex)
             scrollAfterDateSelection = false
@@ -154,14 +171,16 @@ fun HomeScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
 
                 Column(
-                    modifier = Modifier.padding(
-                        top = 20.dp,
-                        bottom = 20.dp
-                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(
+                            top = 20.dp,
+                            bottom = 20.dp
+                        ),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
@@ -176,6 +195,22 @@ fun HomeScreen(
                         color = Color(0xFF9297A2),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFEEF3FA))
+                        .clickable { onAddEventClick(selectedDate) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "Add personal event",
+                        tint = MoaBlue,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
@@ -215,6 +250,15 @@ fun HomeScreen(
             )
         }
 
+        if (pendingChanges.isNotEmpty()) {
+            item(key = "pending-changes-banner") {
+                PendingChangesBanner(
+                    count = pendingChanges.size,
+                    onClick = onPendingChangesClick
+                )
+            }
+        }
+
         // Explicitly labelled as SCHOOL assignments: the repository's
         // WorkSummary does not include personal notes or calendar events.
         item(key = "school-summary-$selectedDate") {
@@ -226,7 +270,11 @@ fun HomeScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeSummaryMetric("Total", workSummary.total, Modifier.weight(1f))
+                    HomeSummaryMetric(
+                        "Total", workSummary.total, Modifier.weight(1f),
+                        valueColor = Color(0xFF171923),
+                        cardColor = Color(0xFFF3F4F7)
+                    )
                     HomeSummaryMetric(
                         "Done", workSummary.completed, Modifier.weight(1f),
                         valueColor = Color(0xFF24804B),
@@ -236,6 +284,11 @@ fun HomeScreen(
                         "Left", workSummary.remaining, Modifier.weight(1f),
                         valueColor = Color(0xFFD64545),
                         cardColor = Color(0xFFFDECEC)
+                    )
+                    HomeSummaryMetric(
+                        "Upcoming", workSummary.upcoming, Modifier.weight(1f),
+                        valueColor = Color(0xFF4F73B5),
+                        cardColor = Color(0xFFF0F4FB)
                     )
                 }
             }
@@ -290,7 +343,9 @@ fun HomeScreen(
                         canComplete =
                             item.assignmentId != null ||
                                     item.origin == Origin.USER,
-                        canOpen = item.assignmentId != null || item.id in localNoteIds
+                        canOpen = item.assignmentId != null ||
+                                item.id in localNoteIds ||
+                                item.kind == CalendarKind.EVENT
                     )
                 }
 
@@ -306,6 +361,7 @@ fun HomeScreen(
                                     when {
                                         item.assignmentId != null -> onTaskClick(item.assignmentId!!)
                                         item.id in localNoteIds -> onLocalNoteClick(item.id)
+                                        item.kind == CalendarKind.EVENT -> onEventClick(item)
                                     }
                                 }
                         },
@@ -372,7 +428,7 @@ private fun HomeSummaryMetric(
     Column(
         modifier = modifier
             .background(cardColor, RoundedCornerShape(15.dp))
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 6.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {

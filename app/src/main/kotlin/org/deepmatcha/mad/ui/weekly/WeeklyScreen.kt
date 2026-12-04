@@ -61,6 +61,7 @@ import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.CalendarKind
 import org.deepmatcha.mad.contract.DateRange
+import org.deepmatcha.mad.ui.calendar.PendingChangesBanner
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -94,6 +95,9 @@ private fun CalendarItem.filterCategory(): WeeklyFilter = when (kind) {
 fun WeeklyScreen(
     onAssignmentClick: (String) -> Unit,
     onLocalNoteClick: (String) -> Unit = {},
+    onEventClick: (CalendarItem) -> Unit = {},
+    onAddEventClick: (LocalDate) -> Unit = {},
+    onPendingChangesClick: () -> Unit = {},
     onRegisterClick: () -> Unit,
     onClassClick: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -137,6 +141,10 @@ fun WeeklyScreen(
     }.collectAsState(initial = emptyList())
     val localNoteIds = notes.filter { it.kind == NoteKind.LOCAL }.map { it.id }.toSet()
 
+    val pendingChanges by remember(dependencies) {
+        dependencies.calendar.observePendingChanges()
+    }.collectAsState(initial = emptyList())
+
     // 직접 등록한 수업까지 색이 겹치지 않게 하려면 시간표 항목도 알아야 한다
     val timetableEntries by remember(dependencies) {
         dependencies.timetable.observeTimetableEntries()
@@ -151,6 +159,7 @@ fun WeeklyScreen(
         mutableStateOf(WeeklyFilter.entries.map { it.name })
     }
     var filterMenuOpen by remember { mutableStateOf(false) }
+    var addMenuOpen by remember { mutableStateOf(false) }
     val filterActive = shownKinds.size < WeeklyFilter.entries.size
 
     val shownItems = remember(items, shownKinds) {
@@ -247,12 +256,48 @@ fun WeeklyScreen(
                 Spacer(Modifier.weight(1f))
 
                 // 시간표 등록
-                HeaderButton(
-                    icon = Icons.Filled.Add,
-                    description = "Set up timetable",
-                    active = false,
-                    onClick = onRegisterClick
-                )
+                Box {
+                    HeaderButton(
+                        icon = Icons.Filled.Add,
+                        description = "Add schedule item",
+                        active = addMenuOpen,
+                        onClick = { addMenuOpen = true }
+                    )
+
+                    DropdownMenu(
+                        expanded = addMenuOpen,
+                        onDismissRequest = { addMenuOpen = false },
+                        containerColor = Color.White
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Add event",
+                                    color = WeeklyInk,
+                                    fontSize = 14.sp
+                                )
+                            },
+                            onClick = {
+                                addMenuOpen = false
+                                val defaultDate = if (today in weekStart..weekEnd) today else weekStart
+                                onAddEventClick(defaultDate)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Set up timetable",
+                                    color = WeeklyInk,
+                                    fontSize = 14.sp
+                                )
+                            },
+                            onClick = {
+                                addMenuOpen = false
+                                onRegisterClick()
+                            }
+                        )
+                    }
+                }
 
                 Spacer(Modifier.width(10.dp))
 
@@ -353,6 +398,14 @@ fun WeeklyScreen(
                 )
             }
 
+            if (pendingChanges.isNotEmpty()) {
+                PendingChangesBanner(
+                    count = pendingChanges.size,
+                    onClick = onPendingChangesClick,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                )
+            }
+
             if (mode == WeeklyMode.TASKS) {
                 WeeklyTaskList(
                     weekStart = weekStart,
@@ -362,6 +415,7 @@ fun WeeklyScreen(
                     localNoteIds = localNoteIds,
                     onAssignmentClick = onAssignmentClick,
                     onLocalNoteClick = onLocalNoteClick,
+                    onEventClick = onEventClick,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -379,6 +433,7 @@ fun WeeklyScreen(
                 recenterRequest = recenterRequest,
                 onAssignmentClick = onAssignmentClick,
                 onLocalNoteClick = onLocalNoteClick,
+                onEventClick = onEventClick,
                 localNoteIds = localNoteIds,
                 onClassClick = onClassClick,
                 modifier = Modifier

@@ -66,6 +66,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.contract.CalendarItem
+import org.deepmatcha.mad.contract.CalendarKind
 import org.deepmatcha.mad.contract.ClassMode
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -119,6 +120,7 @@ internal fun WeeklyTimetable(
     recenterRequest: Int,
     onAssignmentClick: (String) -> Unit,
     onLocalNoteClick: (String) -> Unit,
+    onEventClick: (CalendarItem) -> Unit = {},
     localNoteIds: Set<String>,
     onClassClick: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -194,6 +196,7 @@ internal fun WeeklyTimetable(
                 scrollState = scrollState,
                 onAssignmentClick = onAssignmentClick,
                 onLocalNoteClick = onLocalNoteClick,
+                onEventClick = onEventClick,
                 localNoteIds = localNoteIds,
                 onClassClick = onClassClick
             )
@@ -225,6 +228,7 @@ internal fun WeeklyTimetable(
             courseOrder = courseOrder,
             onAssignmentClick = onAssignmentClick,
             onLocalNoteClick = onLocalNoteClick,
+            onEventClick = onEventClick,
             localNoteIds = localNoteIds
         )
     }
@@ -353,6 +357,7 @@ private fun TimeGrid(
     scrollState: ScrollState,
     onAssignmentClick: (String) -> Unit,
     onLocalNoteClick: (String) -> Unit,
+    onEventClick: (CalendarItem) -> Unit,
     localNoteIds: Set<String>,
     onClassClick: (String) -> Unit
 ) {
@@ -488,7 +493,8 @@ private fun TimeGrid(
                             ClassBlock(
                                 block = block,
                                 palette = palette,
-                                onClick = onClassClick
+                                onClassClick = onClassClick,
+                                onEventClick = onEventClick
                             )
                         }
                     }
@@ -507,10 +513,12 @@ private fun TimeGrid(
 private fun ClassBlock(
     block: TimedBlock,
     palette: CoursePalette,
-    onClick: (String) -> Unit
+    onClassClick: (String) -> Unit,
+    onEventClick: (CalendarItem) -> Unit
 ) {
     val item = block.item
     val entryId = item.timetableEntryId
+    val isEvent = item.kind == CalendarKind.EVENT
     val narrow = block.columns > 1
     val cancelled = item.classMode == ClassMode.CANCELLED
     val online = item.classMode == ClassMode.ONLINE
@@ -520,8 +528,11 @@ private fun ClassBlock(
             .fillMaxSize()
             .clip(RoundedCornerShape(BlockRadius))
             .background(if (cancelled) CancelledFace else palette.face)
-            .clickable(enabled = entryId != null) {
-                entryId?.let(onClick)
+            .clickable(enabled = entryId != null || isEvent) {
+                when {
+                    entryId != null -> onClassClick(entryId)
+                    isEvent -> onEventClick(item)
+                }
             }
             .then(
                 if (online) {
@@ -857,6 +868,7 @@ private fun AllDayRow(
     courseOrder: Map<String, Int>,
     onAssignmentClick: (String) -> Unit,
     onLocalNoteClick: (String) -> Unit,
+    onEventClick: (CalendarItem) -> Unit,
     localNoteIds: Set<String>
 ) {
     Row(
@@ -909,6 +921,8 @@ private fun AllDayRow(
                     onAssignmentClick(assignmentId)
                 } else if (item.id in localNoteIds) {
                     onLocalNoteClick(item.id)
+                } else if (item.kind == CalendarKind.EVENT) {
+                    onEventClick(item)
                 }
             }
 
@@ -971,6 +985,9 @@ private fun AllDayRow(
                             )
                             .clip(RoundedCornerShape(5.dp))
                             .background(palette.face)
+                            .clickable(enabled = block.item.kind == CalendarKind.EVENT) {
+                                open(block.item)
+                            }
                             .padding(start = 6.dp, end = 4.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
@@ -1038,7 +1055,9 @@ private fun AllDayRow(
                         blocks = layout.allDayByDay[day],
                         courseOrder = courseOrder,
                         canOpen = { item ->
-                            item.assignmentId != null || item.id in localNoteIds
+                            item.assignmentId != null ||
+                                item.id in localNoteIds ||
+                                item.kind == CalendarKind.EVENT
                         },
                         onItemClick = { item ->
                             expandedDay = null
