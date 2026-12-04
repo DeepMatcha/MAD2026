@@ -35,6 +35,7 @@ import org.deepmatcha.mad.contract.CalendarKind
 import org.deepmatcha.mad.contract.Course
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
+import org.deepmatcha.mad.ui.calendar.formatEventSubtitle
 import org.deepmatcha.mad.ui.components.TaskCard
 import org.deepmatcha.mad.ui.components.TaskUiModel
 import java.time.LocalDate
@@ -163,7 +164,7 @@ fun WeeklyTaskList(
                                 folderOfNote[item.id]?.let { folderNames[it] } ?: "Notes"
                             } else {
                                 courseNames[item.courseId] ?: when (item.kind) {
-                                    CalendarKind.EVENT -> "Personal"
+                                    CalendarKind.EVENT -> formatEventSubtitle(item)
                                     else -> "Assignment"
                                 }
                             },

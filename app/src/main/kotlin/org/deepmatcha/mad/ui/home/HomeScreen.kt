@@ -33,6 +33,7 @@ import org.deepmatcha.mad.contract.WorkSummary
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
 import org.deepmatcha.mad.ui.calendar.PendingChangesBanner
+import org.deepmatcha.mad.ui.calendar.formatEventSubtitle
 import org.deepmatcha.mad.ui.components.Calendar
 import org.deepmatcha.mad.ui.components.TaskCard
 import org.deepmatcha.mad.ui.components.TaskUiModel
@@ -330,7 +331,7 @@ fun HomeScreen(
                         } else {
                             courseNames[item.courseId]
                                 ?: when (item.kind) {
-                                    CalendarKind.EVENT -> "Personal"
+                                    CalendarKind.EVENT -> formatEventSubtitle(item)
                                     CalendarKind.LECTURE -> "Lecture"
                                     else -> "Assignment"
                                 }

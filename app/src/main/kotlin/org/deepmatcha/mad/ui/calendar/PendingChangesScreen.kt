@@ -1,6 +1,5 @@
 package org.deepmatcha.mad.ui.calendar
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,6 +72,7 @@ private val DateTimeFormat = DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.
 internal fun pendingFieldLabel(field: String): String = when (field) {
     "dueAt" -> "Due date"
     "availableAt" -> "Available from"
+    "startAt" -> "Date"
     else -> field
 }
 
@@ -171,8 +171,6 @@ fun PendingChangesScreen(
 
     var busyChangeId by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    BackHandler(onBack = onBack)
 
     fun resolve(change: PendingChange, approve: Boolean) {
         if (busyChangeId != null) return

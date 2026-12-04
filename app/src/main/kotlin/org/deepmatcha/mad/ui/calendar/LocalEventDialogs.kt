@@ -78,6 +78,29 @@ private fun CalendarItem.originBadge(): String = when (origin) {
     Origin.SCHOOL -> "School"
 }
 
+internal fun formatEventSubtitle(item: CalendarItem): String {
+    val label = item.originBadge()
+    val startTime = item.startAt.time ?: return label
+    val endTime = item.endAt?.time
+    val range = if (endTime != null) {
+        "${startTime.format(EventTimeFormat)}–${endTime.format(EventTimeFormat)}"
+    } else {
+        startTime.format(EventTimeFormat)
+    }
+    return "$label · $range"
+}
+
+internal fun validateLocalEventInput(
+    title: String,
+    allDay: Boolean,
+    startTime: LocalTime,
+    endTime: LocalTime
+): String? = when {
+    title.trim().isEmpty() -> "Enter an event title."
+    !allDay && endTime <= startTime -> "End time must be later than start time."
+    else -> null
+}
+
 private fun CalendarItem.timeSummary(): String {
     val startDate = startAt.date.format(EventDateFormat)
     val startTime = startAt.time
@@ -385,16 +408,18 @@ fun LocalEventEditorDialog(
     }
 
     fun save() {
-        val trimmedTitle = title.trim()
-        if (trimmedTitle.isEmpty()) {
-            errorMessage = "Enter an event title."
-            return
-        }
-        if (!allDay && endTime <= startTime) {
-            errorMessage = "End time must be later than start time."
+        val validationError = validateLocalEventInput(
+            title = title,
+            allDay = allDay,
+            startTime = startTime,
+            endTime = endTime
+        )
+        if (validationError != null) {
+            errorMessage = validationError
             return
         }
 
+        val trimmedTitle = title.trim()
         val startAt = KstMoment(date = date, time = if (allDay) null else startTime)
         val endAt = if (allDay) null else KstMoment(date = date, time = endTime)
         val normalizedDesc = description.trim().ifEmpty { null }
