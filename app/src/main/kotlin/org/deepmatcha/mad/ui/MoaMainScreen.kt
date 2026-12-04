@@ -282,7 +282,7 @@ fun MoaMainScreen(isDemo: Boolean, onOpenAi: () -> Unit, onAccount: () -> Unit) 
                 Text(
                     note.body
                         ?.takeIf { it.isNotBlank() }
-                        ?: "작성된 내용이 없어요."
+                        ?: "No content yet."
                 )
             },
             confirmButton = {

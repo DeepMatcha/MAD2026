@@ -54,7 +54,7 @@ internal class DemoIntegrations(
             IntegrationStatus(Provider.AI, false, AuthState.DISCONNECTED, null),
         ),
     )
-    private val google = GoogleCalendarInfo("demo-calendar", "개인 일정", primary = true, writable = true)
+    private val google = GoogleCalendarInfo("demo-calendar", "Personal", primary = true, writable = true)
     private val syncJobs = MutableStateFlow(mapOf<String, SyncPreview>())
     private val aiSettings = MutableStateFlow(DemoAISettings())
     private val analysisResults = MutableStateFlow(mapOf<String, AnalysisResult>())

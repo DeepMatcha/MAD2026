@@ -64,7 +64,7 @@ fun TaskDetailScreen(
     }
 
     var courseName by remember(assignmentId) {
-        mutableStateOf("과목")
+        mutableStateOf("Course")
     }
 
     var isLoading by remember(assignmentId) {
@@ -102,13 +102,13 @@ fun TaskDetailScreen(
                     }
 
                     is ApiResult.Failure -> {
-                        courseName = "과목 정보 없음"
+                        courseName = "No course info"
                     }
                 }
             }
 
             is ApiResult.Failure -> {
-                errorMessage = "과제 정보를 불러오지 못했어요."
+                errorMessage = "Couldn't load the assignment."
             }
         }
 
@@ -139,7 +139,7 @@ fun TaskDetailScreen(
             IconButton(onClick = onBackClick) {
                 Icon(
                     imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "뒤로 가기",
+                    contentDescription = "Back",
                     tint = DetailText,
                     modifier = Modifier.size(29.dp)
                 )
@@ -200,7 +200,7 @@ fun TaskDetailScreen(
                 ) {
                     Text(
                         text = errorMessage
-                            ?: "과제를 찾을 수 없어요.",
+                            ?: "Assignment not found.",
                         color = DetailGray
                     )
                 }
@@ -275,7 +275,7 @@ fun TaskDetailScreen(
                         Text(
                             text = currentAssignment.description?.let(::visibleSchoolText)
                                 ?.takeIf { it.isNotBlank() }
-                                ?: "과제 설명이 제공되지 않았어요.",
+                                ?: "No description provided.",
                             color = DetailText,
                             fontSize = 15.sp,
                             lineHeight = 24.sp
@@ -290,21 +290,21 @@ fun TaskDetailScreen(
                         Spacer(Modifier.height(48.dp))
 
                         TaskInfoRow(
-                            title = "제출 형식",
+                            title = "Submission format",
                             value = currentAssignment.submissionFormat
                         )
 
                         Spacer(Modifier.height(32.dp))
 
                         TaskInfoRow(
-                            title = "제출 방법",
+                            title = "Submission method",
                             value = currentAssignment.submissionMethod
                         )
 
                         Spacer(Modifier.height(32.dp))
 
                         TaskInfoRow(
-                            title = "평가 기준",
+                            title = "Grading criteria",
                             value = currentAssignment.gradingCriteria
                         )
                     }
@@ -333,12 +333,12 @@ fun TaskDetailScreen(
                         Button(
                             text = when {
                                 currentAssignment.schoolCompleted ->
-                                    "제출 완료"
+                                    "Submitted"
 
                                 currentAssignment.userCompleted ->
-                                    "완료 취소"
+                                    "Mark as not done"
 
-                                else -> "완료하기"
+                                else -> "Mark as done"
                             },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !currentAssignment.schoolCompleted,
@@ -364,12 +364,12 @@ fun TaskDetailScreen(
 
                                                 is ApiResult.Failure -> {
                                                     errorMessage =
-                                                        "완료 상태를 변경하지 못했어요."
+                                                        "Couldn't update the completion status."
                                                 }
                                             }
                                         } catch (e: Exception) {
                                             errorMessage =
-                                                "완료 상태를 변경하지 못했어요."
+                                                "Couldn't update the completion status."
                                         } finally {
                                             isSaving = false
                                         }
@@ -416,7 +416,7 @@ private fun TaskInfoRow(
 
             Text(
                 text = value?.takeIf { it.isNotBlank() }
-                    ?: "안내되어 있지 않아요.",
+                    ?: "Not specified.",
                 color = DetailGray,
                 fontSize = 14.sp,
                 lineHeight = 21.sp
@@ -430,19 +430,19 @@ private fun formatDueDate(
     dueAt: KstMoment?
 ): String {
     if (dueAt == null) {
-        return "마감일이 안내되지 않았어요."
+        return "No due date specified."
     }
 
     val date = dueAt.date.format(
         DateTimeFormatter.ofPattern(
-            "yyyy년 M월 d일 (E)",
-            Locale.KOREAN
+            "EEE, MMM d, yyyy",
+            Locale.ENGLISH
         )
     )
 
     val time = dueAt.time?.format(
         DateTimeFormatter.ofPattern("HH:mm")
-    ) ?: "시간 미정"
+    ) ?: "Time TBD"
 
     return "$date $time"
 }

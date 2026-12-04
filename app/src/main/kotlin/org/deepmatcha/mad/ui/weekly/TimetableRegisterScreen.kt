@@ -91,7 +91,7 @@ private val OnBlue = Color(0xFFF5F5F5)
 
 private val KstZone = ZoneId.of("Asia/Seoul")
 private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
-private val DayShort = listOf("월", "화", "수", "목", "금", "토", "일")
+private val DayShort = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 private fun DayOfWeek.short() = DayShort[value - 1]
 
@@ -217,7 +217,7 @@ private fun ScreenHeader(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = "뒤로 가기",
+                contentDescription = "Back",
                 tint = WeeklyInk,
                 modifier = Modifier.size(26.dp)
             )
@@ -322,11 +322,11 @@ private fun CourseList(
     val registered = courseRows.count { it.entries.isNotEmpty() }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScreenHeader(title = "시간표 등록", onBack = onBack)
+        ScreenHeader(title = "Set Up Timetable", onBack = onBack)
 
         Text(
-            text = "LearningX에서 가져온 과목이에요. " +
-                "과목마다 수업 요일과 시간을 등록해 주세요.",
+            text = "These courses were imported from LearningX. " +
+                "Add the days and times for each course.",
             modifier = Modifier.padding(
                 start = 24.dp,
                 end = 24.dp,
@@ -358,7 +358,7 @@ private fun CourseList(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "/ ${courseRows.size} 과목 등록됨",
+                    text = "/ ${courseRows.size} courses set up",
                     color = BodyGray,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
@@ -420,7 +420,7 @@ private fun CourseList(
                 .navigationBarsPadding()
                 .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp)
         ) {
-            PrimaryButton(text = "완료", enabled = true, onClick = onBack)
+            PrimaryButton(text = "Done", enabled = true, onClick = onBack)
         }
     }
 }
@@ -484,7 +484,7 @@ private fun ClassRowCard(
                 }
             } else {
                 Text(
-                    text = "수업 시간 없음",
+                    text = "No class times",
                     color = EmptyGray,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -495,7 +495,7 @@ private fun ClassRowCard(
 
         // 아직 시간이 없는 과목은 버튼을 진하게 해서 눈에 띄게 한다
         Text(
-            text = "+ 시간 추가",
+            text = "+ Add time",
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (hasTimes) SoftBlue else WeeklyBlue)
@@ -545,7 +545,7 @@ private fun AddCustomRow(onClick: () -> Unit) {
         )
 
         Text(
-            text = "목록에 없는 수업 직접 추가",
+            text = "Add a class not on the list",
             color = BodyGray,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium
@@ -631,12 +631,12 @@ private fun ClassTimeEditor(
     fun save() {
         when {
             title.isBlank() -> {
-                errorMessage = "수업 이름을 입력해 주세요."
+                errorMessage = "Enter a class name."
                 return
             }
 
             slots.any { it.end <= it.start } -> {
-                errorMessage = "종료 시간은 시작 시간보다 늦어야 해요."
+                errorMessage = "The end time must be later than the start time."
                 return
             }
         }
@@ -678,7 +678,7 @@ private fun ClassTimeEditor(
 
             saving = false
             if (failed) {
-                errorMessage = "저장하지 못했어요. 다시 시도해 주세요."
+                errorMessage = "Couldn't save. Please try again."
             } else {
                 onClose()
             }
@@ -694,7 +694,7 @@ private fun ClassTimeEditor(
             saving = false
 
             if (result is ApiResult.Failure) {
-                errorMessage = "삭제하지 못했어요. 다시 시도해 주세요."
+                errorMessage = "Couldn't delete. Please try again."
             } else {
                 onClose()
             }
@@ -703,7 +703,7 @@ private fun ClassTimeEditor(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
-            title = if (isEdit) "수업 시간 수정" else "수업 시간 추가",
+            title = if (isEdit) "Edit Class Time" else "Add Class Time",
             onBack = onClose
         )
 
@@ -716,7 +716,7 @@ private fun ClassTimeEditor(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // 과목
-            FieldGroup(label = "과목") {
+            FieldGroup(label = "Course") {
                 Box {
                     InputBox(onClick = { courseMenuOpen = true }) {
                         Row(
@@ -726,7 +726,7 @@ private fun ClassTimeEditor(
                         ) {
                             ColorDot(palette.line)
                             Text(
-                                text = course?.name ?: "목록에 없는 수업",
+                                text = course?.name ?: "Class not on the list",
                                 color = WeeklyInk,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
@@ -737,7 +737,7 @@ private fun ClassTimeEditor(
 
                         Icon(
                             imageVector = Icons.Filled.KeyboardArrowDown,
-                            contentDescription = "과목 선택",
+                            contentDescription = "Choose course",
                             tint = WeeklyInk,
                             modifier = Modifier.size(20.dp)
                         )
@@ -768,7 +768,7 @@ private fun ClassTimeEditor(
                         }
 
                         DropdownMenuItem(
-                            text = { MenuText("목록에 없는 수업") },
+                            text = { MenuText("Class not on the list") },
                             onClick = {
                                 courseId = null
                                 courseMenuOpen = false
@@ -780,7 +780,7 @@ private fun ClassTimeEditor(
 
             // 과목이 없는 수업은 이름을 직접 적는다
             if (course == null) {
-                FieldGroup(label = "수업 이름") {
+                FieldGroup(label = "Class name") {
                     InputBox(onClick = null) {
                         BasicTextField(
                             value = customTitle,
@@ -799,7 +799,7 @@ private fun ClassTimeEditor(
                                 Box {
                                     if (customTitle.isEmpty()) {
                                         Text(
-                                            text = "예: 팀 프로젝트 회의",
+                                            text = "e.g. Team project meeting",
                                             color = EmptyGray,
                                             fontSize = 15.sp
                                         )
@@ -820,14 +820,14 @@ private fun ClassTimeEditor(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "시간 ${index + 1}",
+                            text = "Time ${index + 1}",
                             modifier = Modifier.weight(1f),
                             color = WeeklyInk,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "빼기",
+                            text = "Remove",
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { slots.removeAt(index) }
@@ -839,7 +839,7 @@ private fun ClassTimeEditor(
                     }
                 }
 
-                FieldGroup(label = "요일") {
+                FieldGroup(label = "Day") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -854,10 +854,10 @@ private fun ClassTimeEditor(
                     }
                 }
 
-                FieldGroup(label = "시간") {
+                FieldGroup(label = "Time") {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TimeBox(
-                            label = "시작",
+                            label = "Start",
                             time = slot.start,
                             modifier = Modifier.weight(1f),
                             onClick = {
@@ -868,7 +868,7 @@ private fun ClassTimeEditor(
                             }
                         )
                         TimeBox(
-                            label = "종료",
+                            label = "End",
                             time = slot.end,
                             modifier = Modifier.weight(1f),
                             onClick = {
@@ -883,11 +883,11 @@ private fun ClassTimeEditor(
             }
 
             // 반복: 매주 반복하고, 원하면 끝나는 날을 정한다
-            FieldGroup(label = "반복") {
+            FieldGroup(label = "Repeat") {
                 Box {
                     InputBox(onClick = { repeatMenuOpen = true }) {
                         Text(
-                            text = "매주 반복",
+                            text = "Repeats weekly",
                             modifier = Modifier.weight(1f),
                             color = WeeklyInk,
                             fontSize = 15.sp,
@@ -895,8 +895,8 @@ private fun ClassTimeEditor(
                         )
                         Text(
                             text = validUntil
-                                ?.let { "${it.monthValue}월 ${it.dayOfMonth}일까지" }
-                                ?: "종료일 없음",
+                                ?.let { "Until ${it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)} ${it.dayOfMonth}" }
+                                ?: "No end date",
                             color = SubText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -909,14 +909,14 @@ private fun ClassTimeEditor(
                         containerColor = Color.White
                     ) {
                         DropdownMenuItem(
-                            text = { MenuText("종료일 정하기") },
+                            text = { MenuText("Set end date") },
                             onClick = {
                                 repeatMenuOpen = false
                                 pickEndDate()
                             }
                         )
                         DropdownMenuItem(
-                            text = { MenuText("종료일 없음") },
+                            text = { MenuText("No end date") },
                             onClick = {
                                 validUntil = null
                                 repeatMenuOpen = false
@@ -928,7 +928,7 @@ private fun ClassTimeEditor(
 
             if (!isEdit) {
                 Text(
-                    text = "+ 다른 요일·시간 추가",
+                    text = "+ Add another day/time",
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { slots.add(slots.last()) }
@@ -949,7 +949,7 @@ private fun ClassTimeEditor(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "미리보기",
+                    text = "Preview",
                     color = SubText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -962,7 +962,7 @@ private fun ClassTimeEditor(
                     ) {
                         ColorDot(palette.line)
                         Text(
-                            text = "매주 ${slot.day.short()}요일 " +
+                            text = "Every ${slot.day.short()} " +
                                 "${slot.start.format(TimeFormat)}–" +
                                 slot.end.format(TimeFormat),
                             color = WeeklyInk,
@@ -991,14 +991,14 @@ private fun ClassTimeEditor(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PrimaryButton(
-                text = "저장",
+                text = "Save",
                 enabled = !saving,
                 onClick = { save() }
             )
 
             if (isEdit) {
                 Text(
-                    text = "이 수업 시간 삭제",
+                    text = "Delete this class time",
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = !saving) { delete() }
