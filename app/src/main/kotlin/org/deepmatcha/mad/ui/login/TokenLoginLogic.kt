@@ -8,7 +8,7 @@ import org.deepmatcha.mad.contract.ApiErrorCode
  */
 internal const val ECLASS_SETTINGS_URL = "https://eclass3.cau.ac.kr/profile/settings"
 
-private val LEADING_BEARER_PREFIX = Regex("^(?i)bearer\\s+")
+private val LEADING_BEARER_PREFIX = Regex("^(?i)bearer(\\s+|$)")
 private val LINE_BREAKS = Regex("[\\r\\n]+")
 
 /**
