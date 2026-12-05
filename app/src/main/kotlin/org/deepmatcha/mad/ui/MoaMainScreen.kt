@@ -1,4 +1,7 @@
 package org.deepmatcha.mad.ui
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
@@ -7,6 +10,12 @@ import org.deepmatcha.mad.ui.calendar.LocalEventEditorDialog
 import org.deepmatcha.mad.ui.calendar.PendingChangesScreen
 import org.deepmatcha.mad.ui.notes.LocalNoteActionsDialog
 import org.deepmatcha.mad.ui.notes.formatNoteDateTime
+import org.deepmatcha.mad.ui.settings.SettingsScreen
+import org.deepmatcha.mad.ui.settings.hasNotificationPermission
+import org.deepmatcha.mad.ui.settings.hasRequestedNotificationPermission
+import org.deepmatcha.mad.ui.settings.isNotificationPermissionRequired
+import org.deepmatcha.mad.ui.settings.markNotificationPermissionRequested
+import org.deepmatcha.mad.ui.settings.refreshBackendNotificationDelivery
 import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.NoteKind
 import org.deepmatcha.mad.contract.ApiResult
@@ -99,14 +108,40 @@ fun MoaMainScreen() {
     var isReviewingPendingChanges by rememberSaveable {
         mutableStateOf(false)
     }
+    // 설정 화면 상태
+    var isShowingSettings by rememberSaveable {
+        mutableStateOf(false)
+    }
     // 일회성 개인 일정 상세 / 추가 / 수정 다이얼로그 상태
     var selectedCalendarEvent by remember { mutableStateOf<CalendarItem?>(null) }
     var editingCalendarEvent by remember { mutableStateOf<CalendarItem?>(null) }
     var creatingEventDate by remember { mutableStateOf<LocalDate?>(null) }
 
+    // Android 13+ 알림 권한 최초 1회 요청
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        scope.launch {
+            refreshBackendNotificationDelivery(dependencies)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (
+            isNotificationPermissionRequired() &&
+            !hasNotificationPermission(context) &&
+            !hasRequestedNotificationPermission(context)
+        ) {
+            markNotificationPermissionRequested(context)
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     // 시스템 뒤로 가기
     BackHandler(
-        enabled = isShowingSummary || selectedAssignmentId != null ||
+        enabled = isShowingSummary ||
+                isShowingSettings ||
+                selectedAssignmentId != null ||
                 isReviewingPendingChanges ||
                 isRegisteringTimetable ||
                 isAddingNote ||
@@ -115,6 +150,9 @@ fun MoaMainScreen() {
         when {
             isShowingSummary -> {
                 isShowingSummary = false
+            }
+            isShowingSettings -> {
+                isShowingSettings = false
             }
             selectedAssignmentId != null -> {
                 selectedAssignmentId = null
@@ -147,10 +185,13 @@ fun MoaMainScreen() {
         ) {
             if (isShowingSummary) {
                 SummaryScreen(onBack = { isShowingSummary = false })
+            } else if (isShowingSettings) {
+                SettingsScreen(onBack = { isShowingSettings = false })
             } else {
                 when (selectedTab) {
                 MoaTab.HOME -> {
                     HomeScreen(
+                        onSettingsClick = { isShowingSettings = true },
                         onTaskClick = { assignmentId ->
                             selectedAssignmentId = assignmentId
                         },
@@ -304,8 +345,14 @@ fun MoaMainScreen() {
         }
 
         // 노트 추가 화면에서는 BottomBar 유지
-        // 과제 상세, 날짜 변경 검토, 시간표 등록, AI 요약 화면에서는 숨김
-        if (!isShowingSummary && selectedAssignmentId == null && !isRegisteringTimetable && !isReviewingPendingChanges) {
+        // 과제 상세, 날짜 변경 검토, 시간표 등록, 설정, AI 요약 화면에서는 숨김
+        if (
+            !isShowingSummary &&
+            !isShowingSettings &&
+            selectedAssignmentId == null &&
+            !isRegisteringTimetable &&
+            !isReviewingPendingChanges
+        ) {
             BottomBar(
                 selectedTab = selectedTab,
                 onTabSelected = { tab ->

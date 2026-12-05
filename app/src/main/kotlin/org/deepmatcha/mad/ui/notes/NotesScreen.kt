@@ -695,7 +695,7 @@ fun NotesScreen(
                                 it.folderId == note.folderId
                             }
                             ?.displayName
-                            ?: "User Notes"
+                            ?: "Unsorted"
 
                         val canDelete =
                             note.id in deletableNoteIds
