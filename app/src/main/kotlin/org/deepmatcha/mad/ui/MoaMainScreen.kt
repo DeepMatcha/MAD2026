@@ -1,4 +1,7 @@
 package org.deepmatcha.mad.ui
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
@@ -6,6 +9,16 @@ import org.deepmatcha.mad.ui.calendar.CalendarEventDetailDialog
 import org.deepmatcha.mad.ui.calendar.LocalEventEditorDialog
 import org.deepmatcha.mad.ui.calendar.PendingChangesScreen
 import org.deepmatcha.mad.ui.notes.LocalNoteActionsDialog
+import org.deepmatcha.mad.ui.notes.formatNoteDateTime
+import org.deepmatcha.mad.ui.settings.SettingsScreen
+import org.deepmatcha.mad.ui.settings.hasNotificationPermission
+import org.deepmatcha.mad.ui.settings.hasRequestedNotificationPermission
+import org.deepmatcha.mad.ui.settings.isNotificationPermissionRequired
+import org.deepmatcha.mad.ui.settings.markNotificationPermissionRequested
+import org.deepmatcha.mad.ui.settings.refreshBackendNotificationDelivery
+import org.deepmatcha.mad.ui.sync.InitialCourseSelectionScreen
+import org.deepmatcha.mad.ui.sync.SyncStatusScreen
+import org.deepmatcha.mad.ui.sync.hasCompletedInitialCourseSelection
 import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.NoteKind
 import org.deepmatcha.mad.contract.ApiResult
@@ -98,22 +111,73 @@ fun MoaMainScreen() {
     var isReviewingPendingChanges by rememberSaveable {
         mutableStateOf(false)
     }
+    // 설정 화면 상태
+    var isShowingSettings by rememberSaveable {
+        mutableStateOf(false)
+    }
+    // 학교 동기화 상태 화면 (Settings 위에 쌓임)
+    var isShowingSyncStatus by rememberSaveable {
+        mutableStateOf(false)
+    }
     // 일회성 개인 일정 상세 / 추가 / 수정 다이얼로그 상태
     var selectedCalendarEvent by remember { mutableStateOf<CalendarItem?>(null) }
     var editingCalendarEvent by remember { mutableStateOf<CalendarItem?>(null) }
     var creatingEventDate by remember { mutableStateOf<LocalDate?>(null) }
 
+    // 최초 진입 시 과목 선택 온보딩 (닫힌 뒤 알림 권한 요청)
+    val coursesOrNull by remember(dependencies) {
+        dependencies.school.observeCourses()
+    }.collectAsState(initial = null)
+    var courseSelectionDone by remember {
+        mutableStateOf(hasCompletedInitialCourseSelection(context))
+    }
+    val initialCourses = coursesOrNull.orEmpty()
+    val showCourseSelection = !courseSelectionDone && initialCourses.isNotEmpty()
+
+    // Android 13+ 알림 권한 최초 1회 요청 (과목 선택과 겹치지 않게 닫힌 뒤에 요청)
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        scope.launch {
+            refreshBackendNotificationDelivery(dependencies)
+        }
+    }
+
+    LaunchedEffect(coursesOrNull, courseSelectionDone) {
+        val loadedCourses = coursesOrNull ?: return@LaunchedEffect
+        if (!courseSelectionDone && loadedCourses.isNotEmpty()) return@LaunchedEffect
+        if (
+            isNotificationPermissionRequired() &&
+            !hasNotificationPermission(context) &&
+            !hasRequestedNotificationPermission(context)
+        ) {
+            markNotificationPermissionRequested(context)
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     // 시스템 뒤로 가기
     BackHandler(
-        enabled = isShowingSummary || selectedAssignmentId != null ||
+        enabled = !showCourseSelection && (
+            isShowingSummary ||
+                isShowingSyncStatus ||
+                isShowingSettings ||
+                selectedAssignmentId != null ||
                 isReviewingPendingChanges ||
                 isRegisteringTimetable ||
                 isAddingNote ||
                 selectedFolderId != null
+        )
     ) {
         when {
             isShowingSummary -> {
                 isShowingSummary = false
+            }
+            isShowingSyncStatus -> {
+                isShowingSyncStatus = false
+            }
+            isShowingSettings -> {
+                isShowingSettings = false
             }
             selectedAssignmentId != null -> {
                 selectedAssignmentId = null
@@ -144,12 +208,26 @@ fun MoaMainScreen() {
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            if (isShowingSummary) {
+            if (showCourseSelection) {
+                InitialCourseSelectionScreen(
+                    courses = initialCourses,
+                    dependencies = dependencies,
+                    onDone = { courseSelectionDone = true }
+                )
+            } else if (isShowingSummary) {
                 SummaryScreen(onBack = { isShowingSummary = false })
+            } else if (isShowingSyncStatus) {
+                SyncStatusScreen(onBack = { isShowingSyncStatus = false })
+            } else if (isShowingSettings) {
+                SettingsScreen(
+                    onBack = { isShowingSettings = false },
+                    onOpenSyncStatus = { isShowingSyncStatus = true }
+                )
             } else {
                 when (selectedTab) {
                 MoaTab.HOME -> {
                     HomeScreen(
+                        onSettingsClick = { isShowingSettings = true },
                         onTaskClick = { assignmentId ->
                             selectedAssignmentId = assignmentId
                         },
@@ -303,8 +381,16 @@ fun MoaMainScreen() {
         }
 
         // 노트 추가 화면에서는 BottomBar 유지
-        // 과제 상세, 날짜 변경 검토, 시간표 등록, AI 요약 화면에서는 숨김
-        if (!isShowingSummary && selectedAssignmentId == null && !isRegisteringTimetable && !isReviewingPendingChanges) {
+        // 과제 상세, 날짜 변경 검토, 시간표 등록, 설정, 동기화 상태, 온보딩, AI 요약 화면에서는 숨김
+        if (
+            !showCourseSelection &&
+            !isShowingSummary &&
+            !isShowingSyncStatus &&
+            !isShowingSettings &&
+            selectedAssignmentId == null &&
+            !isRegisteringTimetable &&
+            !isReviewingPendingChanges
+        ) {
             BottomBar(
                 selectedTab = selectedTab,
                 onTabSelected = { tab ->
@@ -368,11 +454,21 @@ fun MoaMainScreen() {
                 Text(note.title)
             },
             text = {
-                Text(
-                    note.body
-                        ?.takeIf { it.isNotBlank() }
-                        ?: "No content yet."
-                )
+                val dateLabel = formatNoteDateTime(note.dateAt)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (dateLabel != null) {
+                        Text(
+                            text = dateLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        note.body
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "No content yet."
+                    )
+                }
             },
             confirmButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
