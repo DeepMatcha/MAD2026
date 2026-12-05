@@ -200,7 +200,13 @@ private class ComparisonPages(private val documents: List<ComparisonSource>, pri
     }, links)
 
     fun verifiedAnswer(raw: String): SchoolResearchResult? {
-        val text = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val response = raw.trim()
+        val text = if (response.startsWith("```")) {
+            val lines = response.lines()
+            if (lines.first().trimEnd() !in setOf("```json", "```")) return null
+            val end = (1 until lines.size).firstOrNull { lines[it].trim() == "```" } ?: return null
+            lines.subList(1, end).joinToString("\n")
+        } else response
         val result = try {
             json.fromJson(text, JsonElement::class.java) as? JsonObject ?: return null
         } catch (_: JsonParseException) {

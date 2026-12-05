@@ -61,9 +61,9 @@ private class SchoolCachePages(
         link(doc.label) { ApiResult.Success(detail(doc)) }
     })
 
-    private fun link(label: String, read: suspend () -> ApiResult<RenderedPage>): RenderedLink {
+    private fun link(label: String, sourceLabel: String = label, read: suspend () -> ApiResult<RenderedPage>): RenderedLink {
         val uri = URI(INDEX_URL).resolve("/documents/" + (documents.size + 1))
-        documents[uri] = Page(label, read)
+        documents[uri] = Page(sourceLabel, read)
         return RenderedLink(uri.path, label)
     }
 
@@ -108,18 +108,25 @@ private class SchoolCachePages(
             is ApiResult.Success -> result.data
             is ApiResult.Failure -> return result.copy(detail = unavailable(label))
         }
+        data class Passage(val page: Int, val text: String)
         val passages = sections.flatMap { section ->
             val page = section.page
             if (page == null || page < 1 || section.text.isBlank()) emptyList()
-            else redactLinks(section.text).trim().chunked(1_000).map { "PDF ${page}쪽\n$it" }
+            else redactLinks(section.text).trim().chunked(1_000).map { Passage(page, "PDF ${page}쪽\n$it") }
         }
         if (passages.isEmpty()) return ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, false, unavailable(label))
         // A crawl observation is limited to 7,000 characters. Prefer relevant text even on later pages.
-        val text = if (passages.sumOf { it.length + 1 } <= 6_700) passages.joinToString("\n") else {
-            passages.withIndex().sortedByDescending { matches(it.value, terms) }.take(6).sortedBy { it.index }
-                .joinToString("\n", prefix = "관련 본문 발췌:\n") { it.value }
-        }
-        return ApiResult.Success(RenderedPage("$label\n$text", emptyList()))
+        fun render(group: List<Passage>, links: List<RenderedLink> = emptyList(), prefix: String = "") =
+            ApiResult.Success(RenderedPage("$label\n$prefix" + group.joinToString("\n") { it.text }, links))
+        if (passages.sumOf { it.text.length + 1 } <= 6_700) return render(passages)
+
+        val selected = passages.indices.sortedByDescending { matches(passages[it].text, terms) }.take(6).sorted()
+        val links = passages.asSequence().filterIndexed { index, _ -> index !in selected }.chunked(6).take(MAX_DOCUMENTS)
+            .mapIndexed { index, group ->
+                val span = "PDF ${group.first().page}–${group.last().page}쪽 · 구간 ${index + 1}"
+                link(span, sourceLabel = label) { render(group) }
+            }.toList()
+        return render(selected.map { passages[it] }, links, "관련 본문 발췌 (부족하면 쪽 구간을 여세요):\n")
     }
 
     fun answer(result: CrawlResult): ApiResult<SchoolResearchResult> {
@@ -131,7 +138,7 @@ private class SchoolCachePages(
         val labels = visited.flatMap { (uri, label) -> listOf(uri.toString() to label, uri.path to label) }.toMap()
         // School answers cite local titles. Model-generated URLs have no verified relationship to a cache entry.
         val answer = reference.replace(result.answer) { match -> labels[match.value] ?: "링크 생략" }
-        return ApiResult.Success(SchoolResearchResult((listOf(answer) + unverified).joinToString("\n"), visited.values.toList()))
+        return ApiResult.Success(SchoolResearchResult((listOf(answer) + unverified).joinToString("\n"), visited.values.distinct()))
     }
 
     companion object {

@@ -91,8 +91,9 @@ class SchoolCacheResearchTest {
             ApiResult.Success(catalog)
         }, read = {
             read += it
-            ApiResult.Success(listOf(DocumentSection(1, "Cover material. ".repeat(600)),
-                DocumentSection(7, "기한: 4월 19일. 조건: 2인 팀.\nhttps://example.test/private?key=local-only")))
+            ApiResult.Success((1..6).map { DocumentSection(it, "Cover material. ".repeat(65)) } + listOf(
+                DocumentSection(7, "기한: 4월 19일. 조건: 2인 팀.\nhttps://example.test/private?key=local-only"),
+                DocumentSection(8, "서명한 동의서도 첨부. /courses/410041/files/610061 " + "Appendix. ".repeat(80))))
         })
         val requests = mutableListOf<String>()
         val model = PersonalServerClient { _, _, request ->
@@ -116,8 +117,16 @@ class SchoolCacheResearchTest {
                     assertEquals(listOf(ref.id), read)
                     val text = page["text"].asString
                     assertTrue(text.contains("Handbook"))
-                    val evidence = text.lines().dropWhile { it != "PDF 7쪽" }.take(2)
-                    answer(evidence.joinToString(" · ") + " " + page["path"].asString)
+                    assertTrue(text.contains("PDF 7쪽\n기한: 4월 19일. 조건: 2인 팀."))
+                    assertFalse(request.contains("서명한 동의서"))
+                    val range = page.getAsJsonArray("links").single { it.asJsonObject["label"].asString.contains("8쪽") }
+                    toolCall(range.asJsonObject["linkId"].asString)
+                }
+                4 -> {
+                    assertEquals(listOf(ref.id), read)
+                    assertTrue(page.getAsJsonArray("links").isEmpty)
+                    assertTrue(page["text"].asString.contains("PDF 8쪽\n서명한 동의서도 첨부."))
+                    answer("PDF 8쪽 · 서명한 동의서도 첨부. " + page["path"].asString)
                 }
                 else -> error("Unexpected extra model call")
             }
@@ -125,7 +134,7 @@ class SchoolCacheResearchTest {
         val result = (runSchoolResearch(model, config, "Design Workshop 기한 조건", repository) as ApiResult.Success).data
         val pdfLabel = "Design · 첨부 PDF · Handbook"
         assertEquals(listOf("Design · 공지 · Workshop", pdfLabel), result.sources)
-        assertEquals("PDF 7쪽 · 기한: 4월 19일. 조건: 2인 팀. $pdfLabel", result.answer.lineSequence().first())
+        assertEquals("PDF 8쪽 · 서명한 동의서도 첨부. $pdfLabel", result.answer.lineSequence().first())
         for (privateValue in listOf("private-notice-id", target.id, other.id, "410041", "420042", "610061", "620062",
             "example.test/private", "local-only", "fixture-only", "Unverified attachment name")) {
             assertFalse(privateValue, requests.any { it.contains(privateValue) })
