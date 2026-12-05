@@ -15,8 +15,12 @@ internal val SyncKstZone: ZoneId = ZoneId.of("Asia/Seoul")
 private val LastSyncedFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.ENGLISH)
 
-internal fun syncStateLabel(state: SyncState): String = when (state) {
-    SyncState.IDLE, SyncState.SUCCESS -> "Up to date"
+internal fun syncStateLabel(
+    state: SyncState,
+    lastSuccessAt: Instant?,
+): String = when (state) {
+    SyncState.IDLE -> if (lastSuccessAt == null) "Not synced yet" else "Up to date"
+    SyncState.SUCCESS -> "Up to date"
     SyncState.RUNNING -> "Syncing"
     SyncState.PARTIAL_SUCCESS -> "Partly failed"
     SyncState.FAILED -> "Failed"

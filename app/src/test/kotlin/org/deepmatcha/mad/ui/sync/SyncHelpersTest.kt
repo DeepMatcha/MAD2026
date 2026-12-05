@@ -21,13 +21,16 @@ class SyncHelpersTest {
 
     @Test
     fun syncStateLabelMapsEveryState() {
-        assertEquals("Up to date", syncStateLabel(SyncState.IDLE))
-        assertEquals("Up to date", syncStateLabel(SyncState.SUCCESS))
-        assertEquals("Syncing", syncStateLabel(SyncState.RUNNING))
-        assertEquals("Partly failed", syncStateLabel(SyncState.PARTIAL_SUCCESS))
-        assertEquals("Failed", syncStateLabel(SyncState.FAILED))
-        assertEquals("Sign-in required", syncStateLabel(SyncState.AUTH_REQUIRED))
-        assertEquals("Not available", syncStateLabel(SyncState.UNSUPPORTED))
+        val syncedAt = Instant.parse("2026-12-05T05:32:00Z")
+        assertEquals("Not synced yet", syncStateLabel(SyncState.IDLE, null))
+        assertEquals("Up to date", syncStateLabel(SyncState.IDLE, syncedAt))
+        assertEquals("Up to date", syncStateLabel(SyncState.SUCCESS, syncedAt))
+        assertEquals("Up to date", syncStateLabel(SyncState.SUCCESS, null))
+        assertEquals("Syncing", syncStateLabel(SyncState.RUNNING, null))
+        assertEquals("Partly failed", syncStateLabel(SyncState.PARTIAL_SUCCESS, syncedAt))
+        assertEquals("Failed", syncStateLabel(SyncState.FAILED, null))
+        assertEquals("Sign-in required", syncStateLabel(SyncState.AUTH_REQUIRED, null))
+        assertEquals("Not available", syncStateLabel(SyncState.UNSUPPORTED, null))
     }
 
     @Test

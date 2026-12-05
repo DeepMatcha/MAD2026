@@ -71,6 +71,7 @@ import org.deepmatcha.mad.contract.Provider
 import org.deepmatcha.mad.contract.SyncState
 import org.deepmatcha.mad.contract.SyncStatus
 import org.deepmatcha.mad.ui.sync.formatLastSynced
+import org.deepmatcha.mad.ui.sync.syncBadgePalette
 import org.deepmatcha.mad.ui.sync.syncStateLabel
 import org.deepmatcha.mad.ui.theme.MoaBlue
 
@@ -258,13 +259,17 @@ fun SettingsScreen(
                                     fontSize = 12.sp
                                 )
                             }
+                            val syncBadge = syncBadgePalette(
+                                syncStatus.state,
+                                syncStatus.lastSuccessAt
+                            )
                             Text(
-                                text = syncStateLabel(syncStatus.state),
+                                text = syncStateLabel(syncStatus.state, syncStatus.lastSuccessAt),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(SettingsSoftBlue)
+                                    .background(syncBadge.bg)
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
-                                color = MoaBlue,
+                                color = syncBadge.fg,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )

@@ -60,6 +60,7 @@ import org.deepmatcha.mad.contract.SyncState
 import org.deepmatcha.mad.contract.SyncStatus
 import org.deepmatcha.mad.ui.theme.MoaBlue
 import org.deepmatcha.mad.ui.theme.MoaRed
+import java.time.Instant
 
 private val SyncBg = Color(0xFFF8F9FB)
 private val SyncInk = Color(0xFF171923)
@@ -73,10 +74,18 @@ private val AmberInk = Color(0xFF9A5B13)
 private val SoftRed = Color(0xFFFDECEC)
 private val SoftGray = Color(0xFFF1F2F6)
 
-private data class SyncBadgePalette(val bg: Color, val fg: Color)
+internal data class SyncBadgePalette(val bg: Color, val fg: Color)
 
-private fun badgePaletteFor(state: SyncState): SyncBadgePalette = when (state) {
-    SyncState.IDLE, SyncState.SUCCESS -> SyncBadgePalette(SoftGreen, GreenInk)
+internal fun syncBadgePalette(
+    state: SyncState,
+    lastSuccessAt: Instant?,
+): SyncBadgePalette = when (state) {
+    SyncState.IDLE -> if (lastSuccessAt == null) {
+        SyncBadgePalette(SoftGray, SyncSub)
+    } else {
+        SyncBadgePalette(SoftGreen, GreenInk)
+    }
+    SyncState.SUCCESS -> SyncBadgePalette(SoftGreen, GreenInk)
     SyncState.RUNNING -> SyncBadgePalette(SoftBlue, MoaBlue)
     SyncState.PARTIAL_SUCCESS, SyncState.AUTH_REQUIRED -> SyncBadgePalette(SoftAmber, AmberInk)
     SyncState.FAILED -> SyncBadgePalette(SoftRed, MoaRed)
@@ -306,7 +315,7 @@ private fun SyncOverviewCard(
     onCancel: () -> Unit,
     onRetryRemaining: () -> Unit
 ) {
-    val palette = badgePaletteFor(status.state)
+    val palette = syncBadgePalette(status.state, status.lastSuccessAt)
     val errorText = if (isUnsupported) {
         "Sync isn't available in demo mode"
     } else {
@@ -342,7 +351,7 @@ private fun SyncOverviewCard(
                 )
             }
             Text(
-                text = syncStateLabel(status.state),
+                text = syncStateLabel(status.state, status.lastSuccessAt),
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(palette.bg)
@@ -533,7 +542,7 @@ private fun CourseSyncRow(
             ) {
                 Text(
                     text = syncErrorMessage(courseSync.errorCode)
-                        ?: syncStateLabel(courseSync.state),
+                        ?: syncStateLabel(courseSync.state, courseSync.lastSuccessAt),
                     modifier = Modifier.weight(1f),
                     color = MoaRed,
                     fontSize = 12.sp,
