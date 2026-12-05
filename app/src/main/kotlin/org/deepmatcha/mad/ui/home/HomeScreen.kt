@@ -2,13 +2,20 @@ package org.deepmatcha.mad.ui.home
 
 import org.deepmatcha.mad.contract.NoteKind
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -28,17 +35,19 @@ import org.deepmatcha.mad.LatestNoticeState
 import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.NoticeSummaryOrigin
 import org.deepmatcha.mad.contract.ApiResult
+import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.CalendarItemPatch
 import org.deepmatcha.mad.contract.CalendarKind
-import org.deepmatcha.mad.contract.CalendarRepository
 import org.deepmatcha.mad.contract.DateRange
 import org.deepmatcha.mad.contract.WorkSummary
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
-import org.deepmatcha.mad.contract.PendingChange
+import org.deepmatcha.mad.ui.calendar.PendingChangesBanner
+import org.deepmatcha.mad.ui.calendar.formatEventSubtitle
 import org.deepmatcha.mad.ui.components.Calendar
 import org.deepmatcha.mad.ui.components.TaskCard
 import org.deepmatcha.mad.ui.components.TaskUiModel
+import org.deepmatcha.mad.ui.theme.MoaBlue
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.LocalDate
 import java.time.ZoneId
@@ -86,55 +95,16 @@ private fun NoticeSummaryCard(
 }
 
 @Composable
-private fun PendingChangeCard(
-    change: PendingChange,
-    title: String?,
-    calendar: CalendarRepository,
-    enabled: Boolean,
-    failed: Boolean,
-    onResolve: (Boolean) -> Unit
-) {
-    val fallbackTitle by produceState<String?>(null, calendar, change.itemId, title) {
-        if (title == null) {
-            when (val item = calendar.getCalendarItem(change.itemId)) {
-                is ApiResult.Success -> value = item.data.title
-                is ApiResult.Failure -> Unit
-            }
-        }
-    }
-    val field = when (change.field) {
-        "dueAt" -> "마감일"
-        "availableAt" -> "제출 시작일"
-        "startAt" -> "시작일"
-        "endAt" -> "종료일"
-        else -> "날짜"
-    }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(title ?: fallbackTitle ?: "학교 일정", fontWeight = FontWeight.Bold)
-            Text("기존 $field: ${change.oldValue?.replace('T', ' ') ?: "날짜 없음"}")
-            Text("제안된 $field: ${change.newValue?.replace('T', ' ') ?: "날짜 없음"}")
-            Text("거부하면 기존 날짜를 유지해요.", fontSize = 13.sp)
-            if (failed) Text("변경을 처리하지 못했어요. 다시 시도해 주세요.", color = MoaRed)
-            Row {
-                TextButton(enabled = enabled, onClick = { onResolve(false) }) { Text("거부") }
-                TextButton(enabled = enabled, onClick = { onResolve(true) }) { Text("승인") }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun HomeScreen(
     isDemo: Boolean,
     onOpenAi: () -> Unit,
     onQuickSummary: (LatestNoticeBrief?) -> Unit,
     onSettingsClick: () -> Unit,
     onTaskClick: (String) -> Unit = {},
-    onLocalNoteClick: (String) -> Unit = {}
+    onLocalNoteClick: (String) -> Unit = {},
+    onEventClick: (CalendarItem) -> Unit = {},
+    onAddEventClick: (LocalDate) -> Unit = {},
+    onPendingChangesClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -201,14 +171,7 @@ internal fun HomeScreen(
     val pendingChanges by remember(dependencies) {
         dependencies.calendar.observePendingChanges()
     }.collectAsState(initial = emptyList())
-    var reviewExpanded by rememberSaveable { mutableStateOf(false) }
-    var resolvingId by remember { mutableStateOf<String?>(null) }
-    var failedChangeId by remember { mutableStateOf<String?>(null) }
 
-    // A pending school change may refer to an assignment outside the visible date range.
-    val assignments by remember(dependencies) {
-        dependencies.school.observeAssignments(includeCompleted = true, includeHidden = true)
-    }.collectAsState(initial = emptyList())
     // Notes are observed only to identify projected local notes and their folders.
     // Home does NOT create separate CalendarItems or duplicate calendar entries.
     val notes by remember(dependencies) {
@@ -239,29 +202,18 @@ internal fun HomeScreen(
     val dates = displayedItems.map { it.startAt.date }.distinct()
     val hasAnyTask = displayedItems.isNotEmpty()
 
-    val pendingRowCount = if (pendingChanges.isEmpty()) 0 else 1 + if (reviewExpanded) pendingChanges.size else 0
-    LaunchedEffect(selectedDate, hasAnyTask, scrollAfterDateSelection, pendingRowCount) {
+    LaunchedEffect(selectedDate, hasAnyTask, scrollAfterDateSelection, pendingChanges.size) {
         if (scrollAfterDateSelection) {
-            // The pending review header and its expanded cards appear before the calendar.
-            val summaryIndex = 2 + pendingRowCount
-            val itemIndex = if (hasAnyTask) summaryIndex + 1 + (if (errorMessage != null) 1 else 0) else summaryIndex
+            // Header (0), Calendar (1), optional pending banner, School task summary, optional error.
+            // Scroll directly to the first applicable date section.
+            val pendingOffset = if (pendingChanges.isNotEmpty()) 1 else 0
+            val itemIndex = if (hasAnyTask) {
+                3 + pendingOffset + (if (errorMessage != null) 1 else 0)
+            } else {
+                2 + pendingOffset
+            }
             listState.animateScrollToItem(itemIndex)
             scrollAfterDateSelection = false
-        }
-    }
-
-    fun resolve(changeId: String, approve: Boolean) {
-        if (resolvingId != null) return
-        resolvingId = changeId
-        failedChangeId = null
-        scope.launch {
-            try {
-                if (dependencies.calendar.resolvePendingChange(changeId, approve) is ApiResult.Failure) {
-                    failedChangeId = changeId
-                }
-            } finally {
-                resolvingId = null
-            }
         }
     }
 
@@ -282,14 +234,16 @@ internal fun HomeScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
 
                 Column(
-                    modifier = Modifier.padding(
-                        top = 20.dp,
-                        bottom = 20.dp
-                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(
+                            top = 20.dp,
+                            bottom = 20.dp
+                        ),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
@@ -307,37 +261,47 @@ internal fun HomeScreen(
                     )
                 }
 
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onSettingsClick) {
-                    Text(if (isDemo) "데모 계정" else "학교 계정")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEEF3FA))
+                            .clickable { onAddEventClick(selectedDate) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Add personal event",
+                            tint = MoaBlue,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    // Keep AI tools reachable without taking space from the calendar.
+                    IconButton(
+                        onClick = onOpenAi,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFE8F0FF))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = "Open AI summary",
+                            tint = Color(0xFF4F73B5),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
-                TextButton(onClick = onOpenAi) { Text(stringResource(R.string.summary_title)) }
+            }
+            TextButton(onClick = onSettingsClick) {
+                Text(if (isDemo) "Demo account" else "School account")
             }
             NoticeSummaryCard(notice, app::noticeSettingsChanged, onQuickSummary)
-        }
-
-        if (pendingChanges.isNotEmpty()) {
-            item(key = "pending-header") {
-                TextButton(onClick = { reviewExpanded = !reviewExpanded }) {
-                    val action = if (reviewExpanded) "접기" else "확인하기"
-                    Text("학교 일정 변경 ${pendingChanges.size}건 $action")
-                }
-            }
-            if (reviewExpanded) {
-                items(pendingChanges, key = { "change-${it.id}" }) { change ->
-                    val title = assignments.firstOrNull { it.id == change.itemId }?.title
-                        ?: calendarItems.firstOrNull { it.id == change.itemId }?.title
-                    PendingChangeCard(
-                        change = change,
-                        title = title,
-                        calendar = dependencies.calendar,
-                        enabled = resolvingId == null,
-                        failed = failedChangeId == change.id,
-                        onResolve = { approve -> resolve(change.id, approve) }
-                    )
-                }
-            }
         }
 
         item {
@@ -373,6 +337,15 @@ internal fun HomeScreen(
             )
         }
 
+        if (pendingChanges.isNotEmpty()) {
+            item(key = "pending-changes-banner") {
+                PendingChangesBanner(
+                    count = pendingChanges.size,
+                    onClick = onPendingChangesClick
+                )
+            }
+        }
+
         // Explicitly labelled as SCHOOL assignments: the repository's
         // WorkSummary does not include personal notes or calendar events.
         item(key = "school-summary-$selectedDate") {
@@ -384,7 +357,11 @@ internal fun HomeScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeSummaryMetric("Total", workSummary.total, Modifier.weight(1f))
+                    HomeSummaryMetric(
+                        "Total", workSummary.total, Modifier.weight(1f),
+                        valueColor = Color(0xFF171923),
+                        cardColor = Color(0xFFF3F4F7)
+                    )
                     HomeSummaryMetric(
                         "Done", workSummary.completed, Modifier.weight(1f),
                         valueColor = Color(0xFF24804B),
@@ -394,6 +371,11 @@ internal fun HomeScreen(
                         "Left", workSummary.remaining, Modifier.weight(1f),
                         valueColor = Color(0xFFD64545),
                         cardColor = Color(0xFFFDECEC)
+                    )
+                    HomeSummaryMetric(
+                        "Upcoming", workSummary.upcoming, Modifier.weight(1f),
+                        valueColor = Color(0xFF4F73B5),
+                        cardColor = Color(0xFFF0F4FB)
                     )
                 }
             }
@@ -435,7 +417,7 @@ internal fun HomeScreen(
                         } else {
                             courseNames[item.courseId]
                                 ?: when (item.kind) {
-                                    CalendarKind.EVENT -> "Personal"
+                                    CalendarKind.EVENT -> formatEventSubtitle(item)
                                     CalendarKind.LECTURE -> "Lecture"
                                     else -> "Assignment"
                                 }
@@ -448,7 +430,9 @@ internal fun HomeScreen(
                         canComplete =
                             item.assignmentId != null ||
                                     item.origin == Origin.USER,
-                        canOpen = item.assignmentId != null || item.id in localNoteIds
+                        canOpen = item.assignmentId != null ||
+                                item.id in localNoteIds ||
+                                item.kind == CalendarKind.EVENT
                     )
                 }
 
@@ -464,6 +448,7 @@ internal fun HomeScreen(
                                     when {
                                         item.assignmentId != null -> onTaskClick(item.assignmentId!!)
                                         item.id in localNoteIds -> onLocalNoteClick(item.id)
+                                        item.kind == CalendarKind.EVENT -> onEventClick(item)
                                     }
                                 }
                         },
@@ -530,7 +515,7 @@ private fun HomeSummaryMetric(
     Column(
         modifier = modifier
             .background(cardColor, RoundedCornerShape(15.dp))
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 6.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {

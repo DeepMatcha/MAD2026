@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -580,6 +581,8 @@ private fun ClassTimeEditor(
     var courseId by remember { mutableStateOf(entry?.courseId ?: initialCourseId) }
     var customTitle by remember { mutableStateOf(entry?.title ?: initialTitle) }
     var titleEdited by remember { mutableStateOf(false) }
+    var location by remember { mutableStateOf(entry?.location.orEmpty()) }
+    var validFrom by remember { mutableStateOf(entry?.validFrom) }
     var validUntil by remember { mutableStateOf(entry?.validUntil) }
 
     val slots = remember {
@@ -597,7 +600,6 @@ private fun ClassTimeEditor(
     }
 
     var courseMenuOpen by remember { mutableStateOf(false) }
-    var repeatMenuOpen by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -606,6 +608,7 @@ private fun ClassTimeEditor(
     val palette = classPalette(courseId, title, courseOrder)
 
     fun pickTime(initial: LocalTime, onPicked: (LocalTime) -> Unit) {
+        if (saving) return
         TimePickerDialog(
             context,
             { _, hour, minute -> onPicked(LocalTime.of(hour, minute)) },
@@ -615,21 +618,27 @@ private fun ClassTimeEditor(
         ).show()
     }
 
-    fun pickEndDate() {
-        val initial = validUntil ?: LocalDate.now(KstZone)
+    fun pickDate(initial: LocalDate?, onPicked: (LocalDate) -> Unit) {
+        if (saving) return
+        val seed = initial ?: LocalDate.now(KstZone)
 
         DatePickerDialog(
             context,
             { _, year, month, day ->
-                validUntil = LocalDate.of(year, month + 1, day)
+                onPicked(LocalDate.of(year, month + 1, day))
             },
-            initial.year,
-            initial.monthValue - 1,
-            initial.dayOfMonth
+            seed.year,
+            seed.monthValue - 1,
+            seed.dayOfMonth
         ).show()
     }
 
     fun save() {
+        if (saving) return
+        val normalizedLocation = location.trim().ifEmpty { null }
+        val startDate = validFrom
+        val endDate = validUntil
+        val selectedCourseId = courseId
         when {
             title.isBlank() -> {
                 errorMessage = "Enter a class name."
@@ -640,72 +649,93 @@ private fun ClassTimeEditor(
                 errorMessage = "The end time must be later than the start time."
                 return
             }
+
+            startDate != null && endDate != null && endDate < startDate -> {
+                errorMessage = "The end date must be on or after the start date."
+                return
+            }
         }
 
+        saving = true
+        errorMessage = null
+        val submittedSlots = slots.toList()
         scope.launch {
-            saving = true
-            errorMessage = null
-
-            val failed = if (entry != null) {
-                val slot = slots.first()
-                dependencies.timetable.updateTimetableEntry(
-                    entry.id,
-                    TimetableEntryPatch(
-                        courseId = if (courseId == entry.courseId) PatchField.Unset else PatchField.Set(courseId),
-                        title = if (!titleEdited || customTitle == entry.title) PatchField.Unset else PatchField.Set(title),
-                        dayOfWeek = PatchField.Set(slot.day),
-                        startTime = PatchField.Set(slot.start),
-                        endTime = PatchField.Set(slot.end),
-                        validUntil = PatchField.Set(validUntil)
-                    )
-                ) is ApiResult.Failure
-            } else {
-                // 요일·시간마다 시간표 항목을 하나씩 만든다
-                slots.toList().count { slot ->
-                    dependencies.timetable.createTimetableEntry(
-                        TimetableEntryInput(
-                            courseId = courseId,
-                            title = title,
-                            dayOfWeek = slot.day,
-                            startTime = slot.start,
-                            endTime = slot.end,
-                            location = null,
-                            validFrom = null,
-                            validUntil = validUntil
+            try {
+                if (entry != null) {
+                    val slot = submittedSlots.first()
+                    val result = dependencies.timetable.updateTimetableEntry(
+                        entry.id,
+                        TimetableEntryPatch(
+                            courseId = if (selectedCourseId == entry.courseId) PatchField.Unset else PatchField.Set(selectedCourseId),
+                            title = if (!titleEdited || customTitle == entry.title) PatchField.Unset else PatchField.Set(title),
+                            dayOfWeek = PatchField.Set(slot.day),
+                            startTime = PatchField.Set(slot.start),
+                            endTime = PatchField.Set(slot.end),
+                            location = PatchField.Set(normalizedLocation),
+                            validFrom = PatchField.Set(startDate),
+                            validUntil = PatchField.Set(endDate)
                         )
-                    ) is ApiResult.Failure
-                } > 0
-            }
-
-            saving = false
-            if (failed) {
-                errorMessage = "Couldn't save. Please try again."
-            } else {
-                onClose()
+                    )
+                    if (result is ApiResult.Failure) {
+                        errorMessage = "Couldn't save. Please try again."
+                    } else {
+                        onClose()
+                    }
+                } else {
+                    val remaining = submittedSlots.filter { slot ->
+                        dependencies.timetable.createTimetableEntry(
+                            TimetableEntryInput(
+                                courseId = selectedCourseId,
+                                title = title,
+                                dayOfWeek = slot.day,
+                                startTime = slot.start,
+                                endTime = slot.end,
+                                location = normalizedLocation,
+                                validFrom = startDate,
+                                validUntil = endDate
+                            )
+                        ) is ApiResult.Failure
+                    }
+                    when (remaining.size) {
+                        0 -> onClose()
+                        submittedSlots.size -> errorMessage = "Couldn't save. Please try again."
+                        else -> {
+                            slots.clear()
+                            slots.addAll(remaining)
+                            errorMessage = "${submittedSlots.size - remaining.size} saved. Retry the remaining class times."
+                        }
+                    }
+                }
+            } finally {
+                saving = false
             }
         }
     }
 
     fun delete() {
+        if (saving) return
         val target = entry ?: return
 
+        saving = true
         scope.launch {
-            saving = true
-            val result = dependencies.timetable.deleteTimetableEntry(target.id)
-            saving = false
-
-            if (result is ApiResult.Failure) {
-                errorMessage = "Couldn't delete. Please try again."
-            } else {
-                onClose()
+            try {
+                val result = dependencies.timetable.deleteTimetableEntry(target.id)
+                if (result is ApiResult.Failure) {
+                    errorMessage = "Couldn't delete. Please try again."
+                } else {
+                    onClose()
+                }
+            } finally {
+                saving = false
             }
         }
     }
 
+    BackHandler(enabled = saving) {}
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
             title = if (isEdit) "Edit Class Time" else "Add Class Time",
-            onBack = onClose
+            onBack = { if (!saving) onClose() }
         )
 
         Column(
@@ -719,7 +749,7 @@ private fun ClassTimeEditor(
             // 과목
             FieldGroup(label = "Course") {
                 Box {
-                    InputBox(onClick = { courseMenuOpen = true }) {
+                    InputBox(onClick = { if (!saving) courseMenuOpen = true }) {
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
@@ -784,6 +814,7 @@ private fun ClassTimeEditor(
                 InputBox(onClick = null) {
                     BasicTextField(
                         value = customTitle,
+                        enabled = !saving,
                         onValueChange = {
                             titleEdited = true
                             customTitle = it
@@ -830,7 +861,7 @@ private fun ClassTimeEditor(
                             text = "Remove",
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { slots.removeAt(index) }
+                                .clickable(enabled = !saving) { slots.removeAt(index) }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             color = MoaRed,
                             fontSize = 12.sp,
@@ -848,7 +879,7 @@ private fun ClassTimeEditor(
                             DayChip(
                                 label = day.short(),
                                 selected = slot.day == day,
-                                onClick = { slots[index] = slot.copy(day = day) }
+                                onClick = { if (!saving) slots[index] = slot.copy(day = day) }
                             )
                         }
                     }
@@ -882,47 +913,90 @@ private fun ClassTimeEditor(
                 }
             }
 
-            // 반복: 매주 반복하고, 원하면 끝나는 날을 정한다
-            FieldGroup(label = "Repeat") {
-                Box {
-                    InputBox(onClick = { repeatMenuOpen = true }) {
-                        Text(
-                            text = "Repeats weekly",
-                            modifier = Modifier.weight(1f),
+            // 강의실 (선택)
+            FieldGroup(label = "Room / Location (optional)") {
+                InputBox(onClick = null) {
+                    BasicTextField(
+                        value = location,
+                        enabled = !saving,
+                        onValueChange = {
+                            location = it
+                            errorMessage = null
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        textStyle = TextStyle(
                             color = WeeklyInk,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = validUntil
-                                ?.let { "Until ${it.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)} ${it.dayOfMonth}" }
-                                ?: "No end date",
-                            color = SubText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        ),
+                        decorationBox = { inner ->
+                            Box {
+                                if (location.isEmpty()) {
+                                    Text(
+                                        text = "e.g. Bldg 310, Room 405",
+                                        color = EmptyGray,
+                                        fontSize = 15.sp
+                                    )
+                                }
+                                inner()
+                            }
+                        }
+                    )
+                    if (location.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = !saving) { location = "" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Clear location",
+                                tint = SubText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
+                }
+            }
 
-                    DropdownMenu(
-                        expanded = repeatMenuOpen,
-                        onDismissRequest = { repeatMenuOpen = false },
-                        containerColor = Color.White
-                    ) {
-                        DropdownMenuItem(
-                            text = { MenuText("Set end date") },
-                            onClick = {
-                                repeatMenuOpen = false
-                                pickEndDate()
+            // 반복: 매주 반복하고, 원하면 시작일과 종료일을 정한다
+            FieldGroup(label = "Repeat weekly") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RepeatDateBox(
+                        label = "Starts",
+                        date = validFrom,
+                        emptyText = "Immediately",
+                        modifier = Modifier.weight(1f),
+                        onPick = {
+                            pickDate(validFrom) { picked ->
+                                validFrom = picked
+                                errorMessage = null
                             }
-                        )
-                        DropdownMenuItem(
-                            text = { MenuText("No end date") },
-                            onClick = {
-                                validUntil = null
-                                repeatMenuOpen = false
+                        },
+                        onClear = {
+                            validFrom = null
+                            errorMessage = null
+                        }
+                    )
+                    RepeatDateBox(
+                        label = "Ends",
+                        date = validUntil,
+                        emptyText = "No end date",
+                        modifier = Modifier.weight(1f),
+                        onPick = {
+                            pickDate(validUntil ?: validFrom) { picked ->
+                                validUntil = picked
+                                errorMessage = null
                             }
-                        )
-                    }
+                        },
+                        onClear = {
+                            validUntil = null
+                            errorMessage = null
+                        }
+                    )
                 }
             }
 
@@ -931,7 +1005,7 @@ private fun ClassTimeEditor(
                     text = "+ Add another day/time",
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { slots.add(slots.last()) }
+                        .clickable(enabled = !saving) { slots.add(slots.last()) }
                         .padding(vertical = 4.dp),
                     color = WeeklyBlue,
                     fontSize = 13.sp,
@@ -940,6 +1014,8 @@ private fun ClassTimeEditor(
             }
 
             // 미리보기
+            val trimmedLocation = location.trim()
+            val rangeNote = formatRepeatRange(validFrom, validUntil)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -962,14 +1038,29 @@ private fun ClassTimeEditor(
                     ) {
                         ColorDot(palette.line)
                         Text(
-                            text = "Every ${slot.day.short()} " +
-                                "${slot.start.format(TimeFormat)}–" +
-                                slot.end.format(TimeFormat),
+                            text = buildString {
+                                append("Every ${slot.day.short()} ")
+                                append("${slot.start.format(TimeFormat)}–${slot.end.format(TimeFormat)}")
+                                if (trimmedLocation.isNotEmpty()) {
+                                    append(" · $trimmedLocation")
+                                }
+                            },
                             color = WeeklyInk,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+
+                if (rangeNote != null) {
+                    Text(
+                        text = rangeNote,
+                        color = BodyGray,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
 
@@ -1117,5 +1208,78 @@ private fun DayChip(
             fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
         )
+    }
+}
+
+private fun LocalDate.shortLabel(): String {
+    val monthName = month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+    return "$monthName $dayOfMonth, $year"
+}
+
+private fun formatRepeatRange(validFrom: LocalDate?, validUntil: LocalDate?): String? = when {
+    validFrom != null && validUntil != null ->
+        "${validFrom.shortLabel()} – ${validUntil.shortLabel()}"
+    validFrom != null ->
+        "From ${validFrom.shortLabel()}"
+    validUntil != null ->
+        "Until ${validUntil.shortLabel()}"
+    else -> null
+}
+
+@Composable
+private fun RepeatDateBox(
+    label: String,
+    date: LocalDate?,
+    emptyText: String,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .height(54.dp)
+            .clip(shape)
+            .background(Color.White)
+            .border(1.dp, InputLine, shape)
+            .clickable(onClick = onPick)
+            .padding(start = 14.dp, end = if (date != null) 6.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = SubText,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = date?.shortLabel() ?: emptyText,
+                color = if (date != null) WeeklyInk else EmptyGray,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (date != null) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onClear),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Clear $label date",
+                    tint = SubText,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     }
 }

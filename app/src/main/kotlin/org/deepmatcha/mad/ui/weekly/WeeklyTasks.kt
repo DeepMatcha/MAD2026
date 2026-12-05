@@ -35,6 +35,7 @@ import org.deepmatcha.mad.contract.CalendarKind
 import org.deepmatcha.mad.contract.Course
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
+import org.deepmatcha.mad.ui.calendar.formatEventSubtitle
 import org.deepmatcha.mad.ui.components.TaskCard
 import org.deepmatcha.mad.ui.components.TaskUiModel
 import java.time.LocalDate
@@ -103,6 +104,7 @@ fun WeeklyTaskList(
     localNoteIds: Set<String>,
     onAssignmentClick: (String) -> Unit,
     onLocalNoteClick: (String) -> Unit,
+    onEventClick: (CalendarItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -162,7 +164,7 @@ fun WeeklyTaskList(
                                 folderOfNote[item.id]?.let { folderNames[it] } ?: "Notes"
                             } else {
                                 courseNames[item.courseId] ?: when (item.kind) {
-                                    CalendarKind.EVENT -> "Personal"
+                                    CalendarKind.EVENT -> formatEventSubtitle(item)
                                     else -> "Assignment"
                                 }
                             },
@@ -172,7 +174,7 @@ fun WeeklyTaskList(
                             showDeadline = item.kind == CalendarKind.ASSIGNMENT && !isNote,
                             canComplete = item.assignmentId != null ||
                                 isNote || item.origin == Origin.USER,
-                            canOpen = item.assignmentId != null || isNote
+                            canOpen = item.assignmentId != null || isNote || item.kind == CalendarKind.EVENT
                         )
                     },
                     onTaskClick = { id ->
@@ -182,6 +184,7 @@ fun WeeklyTaskList(
                         when {
                             assignmentId != null -> onAssignmentClick(assignmentId)
                             item.id in localNoteIds -> onLocalNoteClick(item.id)
+                            item.kind == CalendarKind.EVENT -> onEventClick(item)
                         }
                     },
                     onToggleCompleted = { id, checked ->
