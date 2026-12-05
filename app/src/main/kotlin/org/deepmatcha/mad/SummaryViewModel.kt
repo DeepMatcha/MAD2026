@@ -48,11 +48,13 @@ internal data class SummaryUiState(
 internal enum class AiMode { DEVICE, SERVER, SCHOOL, COMPARE, CRAWL }
 
 class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
+    private val mad get() = app as MadApplication
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store = GemmaModelStore.get(app)
     private val summarizer = OnDeviceSummarizer(app)
     private val mutableUi = MutableStateFlow(SummaryUiState())
     internal val ui = mutableUi.asStateFlow()
+    internal val aiEnabled get() = mad.aiEnabled
     val models = store.state
     private val personal = PersonalAiWorkspace(app)
     internal var mode = AiMode.DEVICE
@@ -87,6 +89,37 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
         if (mode == selected) return
         mode = selected
         mutableUi.value = SummaryUiState()
+    }
+
+    internal fun setAiEnabled(enabled: Boolean) {
+        if (!enabled && request?.isActive == true) {
+            request?.cancel()
+            mutableUi.value = mutableUi.value.copy(generating = false, cancellable = false, feedback = "")
+        } else if (enabled && mutableUi.value.feedback == app.getString(R.string.ai_disabled_notice)) {
+            mutableUi.value = mutableUi.value.copy(feedback = "")
+        }
+        mad.setAiEnabled(enabled)
+    }
+
+    private fun rejectIfAiDisabled(): Boolean {
+        if (aiEnabled.value) return false
+        mutableUi.value = mutableUi.value.copy(
+            generating = false,
+            cancellable = false,
+            feedback = app.getString(R.string.ai_disabled_notice),
+        )
+        return true
+    }
+
+    private fun httpsPolicyMessage(): String = app.getString(
+        if (BuildConfig.DEBUG) R.string.server_https_required_debug else R.string.server_https_required,
+    )
+
+    private fun requireAllowedSavedServer(): Boolean {
+        val saved = serverSettings ?: return true
+        if (saved.isAllowedForBuild()) return true
+        mutableUi.value = SummaryUiState(feedback = httpsPolicyMessage())
+        return false
     }
 
     internal suspend fun seedAssignment(assignmentId: String) {
@@ -124,6 +157,7 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun selectModel() {
+        if (rejectIfAiDisabled()) return
         val model = modelChoice
         if (mutableUi.value.downloading || mutableUi.value.generating) return
         mutableUi.value = SummaryUiState(downloading = true)
@@ -157,6 +191,7 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
     } else draft
 
     fun summarize() {
+        if (rejectIfAiDisabled()) return
         if (models.value.selected != modelChoice || !hasInput) return
         val input = sourceText()
         runOperation(R.string.generating, R.string.inference_failed, cancellable = true) {
@@ -168,6 +203,7 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun extractSchedules() {
+        if (rejectIfAiDisabled()) return
         if (models.value.selected != modelChoice || !hasInput) return
         val body = app.getString(R.string.document_body)
         val sections = if (hasDocument) labeledSections(documentSections, documentHeading) else listOf(body to draft)
@@ -197,6 +233,7 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
         title + "\n\n" + items.joinToString("\n\n") { it.section + "\n" + it.quote }
 
     internal fun scanCourseDocuments(owner: MadDependencies, documents: List<SchoolDocumentRef>) {
+        if (rejectIfAiDisabled()) return
         if (documents.isEmpty() || models.value.selected != modelChoice) return
         schoolOwner = owner
         runOperation(R.string.extracting, R.string.extract_failed, cancellable = true) {
@@ -332,13 +369,25 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
         else -> R.string.resources_failed
     }
 
-    internal fun saveServer(url: String, model: String, key: String?) = runOperation {
-        when (val result = personal.save(url, model, key)) {
-            is ApiResult.Success -> {
-                (app as MadApplication).noticeSettingsChanged()
-                SummaryUiState(feedback = app.getString(R.string.server_saved), saved = true)
+    internal fun saveServer(url: String, model: String, key: String?) {
+        val current = serverSettings
+        val willHaveKey = when {
+            key != null -> key.trim().isNotEmpty()
+            current == null -> false
+            else -> current.hasCredential && normalizedPersonalServerUrl(url) == current.baseUrl
+        }
+        if (!isAllowedPersonalServerUrl(url, willHaveKey)) {
+            mutableUi.value = SummaryUiState(feedback = httpsPolicyMessage())
+            return
+        }
+        runOperation {
+            when (val result = personal.save(url, model, key)) {
+                is ApiResult.Success -> {
+                    (app as MadApplication).noticeSettingsChanged()
+                    SummaryUiState(feedback = app.getString(R.string.server_saved), saved = true)
+                }
+                is ApiResult.Failure -> serverFailure(result)
             }
-            is ApiResult.Failure -> serverFailure(result)
         }
     }
 
@@ -346,17 +395,21 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
         mutableUi.value = mutableUi.value.copy(saved = false)
     }
 
-    internal fun testServer() = runOperation {
-        when (val result = personal.testConnection()) {
-            is ApiResult.Success -> when (val error = result.data.errorCode) {
-                null -> SummaryUiState(feedback = app.getString(R.string.server_checked))
-                else -> serverFailure(ApiResult.Failure(error, false))
+    internal fun testServer() {
+        if (rejectIfAiDisabled() || !requireAllowedSavedServer()) return
+        runOperation {
+            when (val result = personal.testConnection()) {
+                is ApiResult.Success -> when (val error = result.data.errorCode) {
+                    null -> SummaryUiState(feedback = app.getString(R.string.server_checked))
+                    else -> serverFailure(ApiResult.Failure(error, false))
+                }
+                is ApiResult.Failure -> serverFailure(result)
             }
-            is ApiResult.Failure -> serverFailure(result)
         }
     }
 
     internal fun summarizeOnServer() {
+        if (rejectIfAiDisabled() || !requireAllowedSavedServer()) return
         val source = sourceText()
         runOperation(cancellable = true) {
             when (val result = personal.summarize(source)) {
@@ -367,6 +420,7 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     internal fun researchSchool() {
+        if (rejectIfAiDisabled() || !requireAllowedSavedServer()) return
         val application = app as MadApplication
         val account = application.activeDependencies
         val comparing = mode == AiMode.COMPARE
@@ -411,6 +465,7 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     internal fun crawl() {
+        if (rejectIfAiDisabled() || !requireAllowedSavedServer()) return
         val url = crawlUrl
         val goal = crawlGoal
         runOperation(cancellable = true) {
@@ -467,6 +522,8 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
             "school_research_question" -> R.string.school_shorter_question
             "school_cache_empty" -> R.string.school_cache_empty
             "ai_server_not_configured" -> R.string.server_config_required
+            "ai_server_requires_https" ->
+                if (BuildConfig.DEBUG) R.string.server_https_required_debug else R.string.server_https_required
             "invalid_crawl_target" -> R.string.crawl_target_invalid
             "crawl_document_unavailable", "crawl_render_timeout", "crawl_render_failed" -> R.string.crawl_page_failed
             "crawl_step_limit" -> R.string.crawl_step_limit

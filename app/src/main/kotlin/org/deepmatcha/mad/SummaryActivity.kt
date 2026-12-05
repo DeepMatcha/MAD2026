@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.CheckBox
 import android.widget.RadioGroup
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -116,6 +117,10 @@ class SummaryActivity : ComponentActivity() {
                 renderCurrent()
             }
         }
+        findViewById<Switch>(R.id.ai_enabled_toggle).setOnClickListener { view ->
+            model.setAiEnabled((view as Switch).isChecked)
+            renderCurrent()
+        }
         findViewById<RadioGroup>(R.id.ai_modes).apply {
             isSaveEnabled = false
             check(when (model.mode) {
@@ -201,18 +206,18 @@ class SummaryActivity : ComponentActivity() {
                     renderCurrent()
                 }
             }
-            model.models.combine(model.ui) { models, ui -> models to ui }
-                .collect { (models, ui) ->
+            combine(model.models, model.ui, model.aiEnabled) { models, ui, aiEnabled -> Triple(models, ui, aiEnabled) }
+                .collect { (models, ui, aiEnabled) ->
                     if (ui.saved) {
                         model.acknowledgeSave()
                         loadServerFields()
                     }
-                    render(models, ui)
+                    render(models, ui, aiEnabled)
                 }
         }
     }
 
-    private fun renderCurrent() = render(model.models.value, model.ui.value)
+    private fun renderCurrent() = render(model.models.value, model.ui.value, model.aiEnabled.value)
 
     private fun loadServerFields() {
         val saved = model.serverSettings
@@ -224,8 +229,9 @@ class SummaryActivity : ComponentActivity() {
         removeKey.isVisible = saved?.hasCredential == true
     }
 
-    private fun render(models: GemmaModelState, ui: SummaryUiState) {
-        val busy = ui.downloading || ui.generating || models.download != null
+    private fun render(models: GemmaModelState, ui: SummaryUiState, aiEnabled: Boolean) {
+        val downloading = ui.downloading || models.download != null
+        val busy = downloading || ui.generating
         val onDevice = model.mode == AiMode.DEVICE
         val web = model.mode == AiMode.CRAWL
         val school = model.mode == AiMode.SCHOOL
@@ -237,6 +243,12 @@ class SummaryActivity : ComponentActivity() {
         val serverSaved = server != null && serverUrl.text.toString().trim() == server.baseUrl &&
             serverModel.text.toString().trim() == server.modelId.orEmpty() &&
             serverKey.text.isBlank() && !removeKey.isChecked
+        val serverAllowed = server?.isAllowedForBuild() == true
+        findViewById<Switch>(R.id.ai_enabled_toggle).apply {
+            isChecked = aiEnabled
+            isEnabled = !downloading
+        }
+        findViewById<View>(R.id.ai_disabled_notice).isVisible = !aiEnabled
         findViewById<View>(R.id.device_config).isVisible = onDevice
         findViewById<View>(R.id.server_config).isVisible = !onDevice
         findViewById<View>(R.id.summary_input).isVisible = !searching
@@ -256,13 +268,13 @@ class SummaryActivity : ComponentActivity() {
         }
         serverKey.isEnabled = !busy && !removeKey.isChecked
         findViewById<Button>(R.id.save_server).isEnabled = !busy && serverUrl.text.isNotBlank() && !serverSaved
-        findViewById<Button>(R.id.test_server).isEnabled = !busy && serverSaved
-        renderNoticeConsent(server.takeIf { serverSaved }, canChange = !busy)
+        findViewById<Button>(R.id.test_server).isEnabled = aiEnabled && !busy && serverSaved && serverAllowed
+        renderNoticeConsent(server.takeIf { serverSaved && serverAllowed }, canChange = !busy)
         val size = getString(R.string.model_option, choice.label, Formatter.formatFileSize(this, choice.sizeBytes))
         findViewById<TextView>(R.id.model_size).text =
             if (installed) getString(R.string.model_installed, size) else size
         findViewById<Button>(R.id.use_model).apply {
-            isEnabled = !busy && choice != models.selected
+            isEnabled = aiEnabled && !busy && choice != models.selected
             text = if (installed) getString(R.string.select_installed) else getString(R.string.download_model, choice.name)
         }
         val transfer = models.download
@@ -296,11 +308,11 @@ class SummaryActivity : ComponentActivity() {
         findViewById<View>(R.id.clear_compare_files).isVisible = names.isNotEmpty()
         findViewById<Button>(R.id.extract_schedule).apply {
             isVisible = onDevice
-            isEnabled = !busy && choice == models.selected && model.hasInput
+            isEnabled = aiEnabled && !busy && choice == models.selected && model.hasInput
         }
         findViewById<Button>(R.id.scan_course).apply {
             isVisible = onDevice
-            isEnabled = !busy && choice == models.selected && mad.activeDependencies != null
+            isEnabled = aiEnabled && !busy && choice == models.selected && mad.activeDependencies != null
         }
         findViewById<EditText>(R.id.crawl_goal).setHint(if (comparing) R.string.compare_goal else R.string.crawl_goal)
         findViewById<Button>(R.id.pick_source).isEnabled = !busy && mad.activeDependencies != null
@@ -310,12 +322,12 @@ class SummaryActivity : ComponentActivity() {
                 searching -> R.string.start_crawl
                 else -> R.string.summarize
             })
-            isEnabled = !busy && when (model.mode) {
+            isEnabled = aiEnabled && !busy && when (model.mode) {
                 AiMode.DEVICE -> models.selected == choice && model.hasInput
-                AiMode.SERVER -> serverSaved && model.hasInput
-                AiMode.SCHOOL -> serverSaved && mad.activeDependencies != null && model.crawlGoal.isNotBlank()
-                AiMode.COMPARE -> serverSaved && (mad.activeDependencies != null || names.size >= 2)
-                AiMode.CRAWL -> serverSaved && model.crawlUrl.isNotBlank() && model.crawlGoal.isNotBlank()
+                AiMode.SERVER -> serverSaved && serverAllowed && model.hasInput
+                AiMode.SCHOOL -> serverSaved && serverAllowed && mad.activeDependencies != null && model.crawlGoal.isNotBlank()
+                AiMode.COMPARE -> serverSaved && serverAllowed && (mad.activeDependencies != null || names.size >= 2)
+                AiMode.CRAWL -> serverSaved && serverAllowed && model.crawlUrl.isNotBlank() && model.crawlGoal.isNotBlank()
             }
         }
         findViewById<TextView>(R.id.feedback).text = ui.feedback

@@ -59,4 +59,24 @@ class NoticeOneLineEngineTest {
         val line = requireNotNull(noticeSummary("", text, null, null)).text
         assertEquals("🌱".repeat(119) + "…", line)
     }
+
+    @Test fun disabledAiSkipsRemoteAndLocalAndReturnsExcerpt() = runBlocking {
+        val line = noticeSummary(
+            title = "과제 안내",
+            body = "안녕하세요.\n금요일 오후 6시까지 제출하세요.",
+            remote = { error("Remote server should not be called when AI is off") },
+            local = { error("Local model should not be called when AI is off") },
+            aiEnabled = false,
+        )
+        assertEquals(NoticeSummaryLine("금요일 오후 6시까지 제출하세요.", NoticeSummaryOrigin.EXCERPT), line)
+    }
+
+    @Test fun disabledAiUsesDistinctProfileAndPreservesEnabledProfileOnReenable() {
+        val server = PersonalAiSettings("https://example.edu/v1", "test-model", false)
+        val off = noticeEngineProfile(server, "E4B", aiEnabled = false)
+        assertEquals(off, noticeEngineProfile(null, null, aiEnabled = false))
+        assertNotEquals(off, noticeEngineProfile(server, "E4B", aiEnabled = true))
+        assertNotEquals(off, noticeEngineProfile(null, "E4B", aiEnabled = true))
+        assertNotEquals(off, noticeEngineProfile(null, null, aiEnabled = true))
+    }
 }

@@ -10,22 +10,34 @@ import org.deepmatcha.mad.ondevice.litert.GemmaModel
 import org.deepmatcha.mad.ondevice.litert.GemmaModelStore
 import org.deepmatcha.mad.ondevice.litert.OnDeviceSummarizer
 
-internal class NoticeOneLineEngine(context: Context, private val server: PersonalAiSettings? = null) {
-    private val model = GemmaModelStore.get(context).state.value.selected?.takeIf { it == GemmaModel.E4B }
+internal class NoticeOneLineEngine(
+    context: Context,
+    server: PersonalAiSettings? = null,
+    private val aiEnabled: Boolean = true,
+) {
+    private val server = if (aiEnabled) server else null
+    private val model = if (aiEnabled) {
+        GemmaModelStore.get(context).state.value.selected?.takeIf { it == GemmaModel.E4B }
+    } else null
     private val workspace by lazy { PersonalAiWorkspace(context.applicationContext) }
     private val summarizer by lazy { OnDeviceSummarizer(context.applicationContext) }
-    val profile = noticeEngineProfile(server, model?.name)
+    val profile = noticeEngineProfile(this.server, model?.name, aiEnabled)
 
     suspend fun generate(resource: Resource): NoticeSummaryLine? {
         val remote: (suspend (String) -> ApiResult<String>)? =
             if (server == null) null else { text -> workspace.summarizeNotice(server, text) }
         val local: (suspend (String) -> ApiResult<String>)? =
             if (model == null) null else { text -> summarizer.summarizeNotice(model, text) }
-        return noticeSummary(resource.title, resource.contentText.orEmpty(), remote, local)
+        return noticeSummary(resource.title, resource.contentText.orEmpty(), remote, local, aiEnabled)
     }
 }
 
-internal fun noticeEngineProfile(server: PersonalAiSettings?, localModel: String?): String {
+internal fun noticeEngineProfile(
+    server: PersonalAiSettings?,
+    localModel: String?,
+    aiEnabled: Boolean = true,
+): String {
+    if (!aiEnabled) return "notice-one-line-v2:off"
     val fields = if (server != null) listOf("remote", server.baseUrl, server.modelId) else listOf("local", localModel)
     return fields.joinToString(prefix = "notice-one-line-v2:") { field -> if (field == null) "-" else "${field.length}:$field" }
 }
@@ -52,11 +64,16 @@ internal suspend fun noticeSummary(
     body: String,
     remote: (suspend (String) -> ApiResult<String>)?,
     local: (suspend (String) -> ApiResult<String>)?,
+    aiEnabled: Boolean = true,
 ): NoticeSummaryLine? {
     val source = body.trim()
     val heading = title.trim().limited(200)
     if (source.isEmpty()) {
         return firstNoticeLine(heading)?.let { NoticeSummaryLine(it, NoticeSummaryOrigin.EXCERPT) }
+    }
+    if (!aiEnabled) {
+        val excerpt = firstNoticeLine(source) ?: firstNoticeLine(heading) ?: return null
+        return NoticeSummaryLine(excerpt, NoticeSummaryOrigin.EXCERPT)
     }
     val input = noticeInput(heading, source)
     if (remote != null) {

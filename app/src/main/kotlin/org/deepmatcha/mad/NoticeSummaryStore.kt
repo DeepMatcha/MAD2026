@@ -47,6 +47,12 @@ internal class NoticeSummaryStore(context: Context) : LatestNoticeCache {
         editor.apply()
     }
 
+    fun isAiEnabled(): Boolean = preferences.getBoolean(AI_ENABLED_KEY, true)
+
+    fun setAiEnabled(enabled: Boolean) {
+        preferences.edit().putBoolean(AI_ENABLED_KEY, enabled).apply()
+    }
+
     private fun key(owner: String, record: String): String {
         require(owner.isNotBlank())
         return "$record:$owner"
@@ -59,5 +65,9 @@ internal class NoticeSummaryStore(context: Context) : LatestNoticeCache {
         } catch (_: JSONException) {
             null
         }
+    }
+
+    private companion object {
+        const val AI_ENABLED_KEY = "ai_enabled"
     }
 }
