@@ -4,14 +4,18 @@ import org.deepmatcha.mad.contract.NoteKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material3.Button
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -49,7 +53,8 @@ fun HomeScreen(
     onLocalNoteClick: (String) -> Unit = {},
     onEventClick: (CalendarItem) -> Unit = {},
     onAddEventClick: (LocalDate) -> Unit = {},
-    onPendingChangesClick: () -> Unit = {}
+    onPendingChangesClick: () -> Unit = {},
+    onSummaryClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -199,22 +204,42 @@ fun HomeScreen(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFEEF3FA))
-                        .clickable { onAddEventClick(selectedDate) },
-                    contentAlignment = Alignment.Center
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "Add personal event",
-                        tint = MoaBlue,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEEF3FA))
+                            .clickable { onAddEventClick(selectedDate) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Add personal event",
+                            tint = MoaBlue,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
 
+                    // Keep AI tools reachable without taking space from the calendar.
+                    IconButton(
+                        onClick = onSummaryClick,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFE8F0FF))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = "Open AI summary",
+                            tint = Color(0xFF4F73B5),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
             }
         }
 
