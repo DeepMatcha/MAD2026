@@ -48,8 +48,8 @@ internal suspend fun runSchoolScheduleComparison(
         Compare schedules in Korean as of $today (Asia/Seoul). Choose and open at least two different documents using open_link.
         Compare dates, deadlines, conditions, changes and conflicts. A newer date alone does not establish that an old notice was replaced.
         If the sources do not settle an issue, say so. Only material you read is evidence. The index contains titles only.
-        If a document fails to open, do not guess its content; say that conclusions depending on it are withheld.
-        In your final reply provide a single JSON object with "answer" (short Korean comparison), "deadline_status" and "evidence" (an array).
+        If a document fails to open, withhold conclusions depending on it. Put any caveat inside "answer".
+        Output only one JSON object: "answer" (short Korean comparison), "deadline_status", "evidence" (array). No Markdown or trailing notes.
         For each distinct source include {"excerpt":"the observed excerpt ID","quote":"an exact short quote copied from that excerpt"}.
         Use quotes of 4–240 characters. Link IDs are for opening documents; excerpt IDs are printed with the actual text.
         "deadline_status" is "changed" or "conflict" if the answer says a date or deadline changed or conflicts, else "other". Only then cite both deadlines with different quotes: add "deadline":"previous" to the earlier or original one and "deadline":"new" to the changed or conflicting one.
@@ -105,7 +105,9 @@ internal suspend fun runSchoolScheduleComparison(
     val pages = ComparisonPages(documents, terms)
     val crawl = DynamicCrawlAgent(client, pages).run(config, INDEX, instructions + question) { answer ->
         if (pages.verifiedAnswer(answer.answer) != null) null
-        else "Open two different documents. Return the requested JSON; copy exact short quotes and their printed excerpt IDs from each. " +
+        else (if (pages.hasTwoSources) "Reuse the excerpts already read; do not reopen them. " else "Open two different documents. ") +
+            """Return only the JSON object. No Markdown or trailing notes; put read failures inside "answer". """ +
+            "Copy exact short quotes and their printed excerpt IDs from each source. " +
             "Set \"deadline_status\". For \"changed\" or \"conflict\" mark one quote \"deadline\":\"previous\" and a different quote \"deadline\":\"new\"; for \"other\" omit \"deadline\"."
     }
     return when (crawl) {
@@ -129,6 +131,7 @@ private class ComparisonPages(private val documents: List<ComparisonSource>, pri
     private val observed = linkedMapOf<String, Citation>()
     // Keyed by document so that a later successful read of the same document clears its failure.
     private val failures = linkedMapOf<Int, ApiResult.Failure>()
+    val hasTwoSources get() = observed.values.distinctBy { it.document }.size >= 2
 
     override suspend fun read(url: URI): ApiResult<RenderedPage> {
         if (url.toString() == INDEX) return ApiResult.Success(index)
@@ -251,7 +254,7 @@ private class ComparisonPages(private val documents: List<ComparisonSource>, pri
     }
 
     fun insufficientEvidence(): ApiResult.Failure {
-        if (observed.values.distinctBy { it.document }.size < 2) failures.values.lastOrNull()?.let { return it }
+        if (!hasTwoSources) failures.values.lastOrNull()?.let { return it }
         return ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, false, "school_compare_no_evidence")
     }
 }
