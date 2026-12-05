@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -66,6 +67,11 @@ import org.deepmatcha.mad.contract.AppSettingsPatch
 import org.deepmatcha.mad.contract.NotificationSettings
 import org.deepmatcha.mad.contract.NotificationSettingsPatch
 import org.deepmatcha.mad.contract.PatchField
+import org.deepmatcha.mad.contract.Provider
+import org.deepmatcha.mad.contract.SyncState
+import org.deepmatcha.mad.contract.SyncStatus
+import org.deepmatcha.mad.ui.sync.formatLastSynced
+import org.deepmatcha.mad.ui.sync.syncStateLabel
 import org.deepmatcha.mad.ui.theme.MoaBlue
 
 private val SettingsBg = Color(0xFFF8F9FB)
@@ -82,6 +88,7 @@ private val SettingsAmberInk = Color(0xFF9A5B13)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenSyncStatus: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -99,6 +106,10 @@ fun SettingsScreen(
     val notificationSettings by remember(dependencies) {
         dependencies.settings.observeNotificationSettings()
     }.collectAsState(initial = NotificationSettings())
+
+    val syncStatus by remember(dependencies) {
+        dependencies.sync.observeSyncStatus(Provider.SCHOOL)
+    }.collectAsState(initial = SyncStatus(SyncState.IDLE, null, null, null))
 
     var notificationPermissionGranted by remember {
         mutableStateOf(hasNotificationPermission(context))
@@ -218,6 +229,52 @@ fun SettingsScreen(
                                 }
                             }
                         )
+                    }
+                }
+
+                item(key = "school-sync-section") {
+                    SettingsSection(title = "School sync") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenSyncStatus)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Sync status & courses",
+                                    color = SettingsInk,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = formatLastSynced(syncStatus.lastSuccessAt),
+                                    color = SettingsSub,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Text(
+                                text = syncStateLabel(syncStatus.state),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(SettingsSoftBlue)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                color = MoaBlue,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Open school sync",
+                                tint = SettingsSub,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
 
