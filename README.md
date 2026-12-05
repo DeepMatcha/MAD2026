@@ -66,7 +66,7 @@ JAVA_HOME=/opt/android-jdk ANDROID_HOME=/opt/android-sdk GRADLE_USER_HOME=/cache
 - [x] Weekly 시간표 등록에서 강의실과 반복 시작일을 입력·수정할 수 있게 한다.
 - [x] Weekly의 `Timetable / Tasks` 전환과 종일 칸 `+N`에 가려진 항목의 목록을 연결한다. [Weekly PR #5](https://github.com/DeepMatcha/MAD2026/pull/5)
 - [ ] Weekly 시간표 등록에 수업 방식(대면·온라인) 입력을 추가한다. 저장 계약이 필요하다.
-- [ ] 저장한 노트를 다른 폴더 또는 미분류로 이동하고, 선택적으로 마감 시각을 입력·수정할 수 있게 한다.
+- [x] 저장한 노트를 다른 폴더 또는 미분류로 이동하고, 선택적으로 마감 시각을 입력·수정할 수 있게 한다.
 - [x] 폴더별 Notes에서 날짜별 섹션과 별도 `No Dates` 그룹을 표시한다.
 
 ### Google Calendar·설정·알림·AI

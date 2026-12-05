@@ -6,6 +6,7 @@ import org.deepmatcha.mad.ui.calendar.CalendarEventDetailDialog
 import org.deepmatcha.mad.ui.calendar.LocalEventEditorDialog
 import org.deepmatcha.mad.ui.calendar.PendingChangesScreen
 import org.deepmatcha.mad.ui.notes.LocalNoteActionsDialog
+import org.deepmatcha.mad.ui.notes.formatNoteDateTime
 import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.NoteKind
 import org.deepmatcha.mad.contract.ApiResult
@@ -368,11 +369,21 @@ fun MoaMainScreen() {
                 Text(note.title)
             },
             text = {
-                Text(
-                    note.body
-                        ?.takeIf { it.isNotBlank() }
-                        ?: "No content yet."
-                )
+                val dateLabel = formatNoteDateTime(note.dateAt)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (dateLabel != null) {
+                        Text(
+                            text = dateLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        note.body
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "No content yet."
+                    )
+                }
             },
             confirmButton = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
