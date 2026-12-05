@@ -54,7 +54,6 @@ fun MoaApp() {
         account.backend != null || inDemo -> key(account.backend, inDemo) {
             MoaMainScreen(
                 isDemo = inDemo && account.backend == null,
-                onOpenAi = openAi,
                 onAccount = { manageAccount = true },
                 onQuickSummary = { notice ->
                     context.startActivity(SummaryActivity.quickIntent(context, notice))

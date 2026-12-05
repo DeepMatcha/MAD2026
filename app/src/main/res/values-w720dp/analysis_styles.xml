@@ -1,0 +1,16 @@
+<resources>
+    <style name="AnalysisColumns">
+        <item name="android:orientation">horizontal</item>
+    </style>
+    <style name="AnalysisSidebar" parent="AnalysisPanel">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+    </style>
+    <style name="AnalysisDetail">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1.3</item>
+        <item name="android:layout_marginStart">14dp</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+</resources>

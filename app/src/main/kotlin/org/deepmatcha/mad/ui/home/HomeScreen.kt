@@ -99,7 +99,6 @@ private fun NoticeSummaryCard(
 @Composable
 internal fun HomeScreen(
     isDemo: Boolean,
-    onOpenAi: () -> Unit,
     onQuickSummary: (LatestNoticeBrief?) -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -295,7 +294,7 @@ internal fun HomeScreen(
 
                     // Keep AI tools reachable without taking space from the calendar.
                     IconButton(
-                        onClick = onOpenAi,
+                        onClick = { onQuickSummary(null) },
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(16.dp))

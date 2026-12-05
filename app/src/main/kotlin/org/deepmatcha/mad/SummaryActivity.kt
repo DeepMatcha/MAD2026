@@ -76,8 +76,8 @@ class SummaryActivity : ComponentActivity() {
                         noticeId = intent.getStringExtra(NOTICE_ID),
                         server = quickServer,
                         onBack = ::finish,
-                        onServerSettings = {
-                            startActivity(Intent(this, SummaryActivity::class.java).putExtra(OPEN_SERVER, true))
+                        onOpenAdvanced = {
+                            startActivity(Intent(this, SummaryActivity::class.java).putExtra(OPEN_SERVER, model.mode == AiMode.SERVER))
                         },
                     )
                 }
@@ -88,6 +88,7 @@ class SummaryActivity : ComponentActivity() {
             model.switchMode(AiMode.SERVER)
         }
         setContentView(R.layout.activity_summary)
+        findViewById<View>(R.id.analysis_back).setOnClickListener { finish() }
         source = findViewById(R.id.source_text)
         serverUrl = findViewById(R.id.server_url)
         serverModel = findViewById(R.id.server_model)
@@ -330,7 +331,10 @@ class SummaryActivity : ComponentActivity() {
                 AiMode.CRAWL -> serverSaved && serverAllowed && model.crawlUrl.isNotBlank() && model.crawlGoal.isNotBlank()
             }
         }
-        findViewById<TextView>(R.id.feedback).text = ui.feedback
+        findViewById<TextView>(R.id.feedback).apply {
+            text = ui.feedback
+            isVisible = ui.feedback.isNotBlank()
+        }
         findViewById<TextView>(R.id.answer).text = ui.answer
     }
 

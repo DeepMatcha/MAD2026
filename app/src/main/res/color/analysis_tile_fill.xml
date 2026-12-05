@@ -1,0 +1,5 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true" android:color="@color/analysis_highlight" />
+    <item android:state_focused="true" android:color="@color/analysis_highlight" />
+    <item android:color="@color/analysis_canvas" />
+</selector>
