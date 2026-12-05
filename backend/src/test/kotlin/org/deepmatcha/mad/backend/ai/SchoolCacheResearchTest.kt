@@ -141,6 +141,47 @@ class SchoolCacheResearchTest {
         }
     }
 
+    @Test fun distinctPdfsWithTheSameTitleBothSupplyEvidence() = runBlocking {
+        val course = course("Design").copy(source = source.copy(externalId = "41"))
+        val fileIds = listOf("810081", "820082")
+        val refs = fileIds.map { SchoolDocumentRef("pdf:${course.id}:$it", course.id, "Handbook", ResourceKind.FILE) }
+        val notice = Resource("notice", course.id, ResourceKind.NOTICE, "Workshop", "Read both handbooks.", source, null,
+            attachments = fileIds.map { SchoolFileLink(it, "Handbook", "application/pdf") })
+        val evidence = listOf("Bring a sketch.", "Bring a ruler.")
+        val repository = repository(listOf(course), resources = listOf(notice), list = { ApiResult.Success(refs) },
+            read = { id -> ApiResult.Success(listOf(DocumentSection(1, evidence[refs.indexOfFirst { it.id == id }]))) })
+        val pdfLabel = "Design · 첨부 PDF · Handbook"
+        lateinit var secondLink: String
+        lateinit var firstPath: String
+        var step = 0
+        val model = PersonalServerClient { _, _, request ->
+            val page = observation(requireNotNull(request))
+            assertTrue(fileIds.none { request.contains(it) })
+            when (++step) {
+                1 -> open(page, "Design · 공지 · Workshop")
+                2 -> {
+                    val links = page.getAsJsonArray("links").map { it.asJsonObject }
+                    assertEquals(listOf(pdfLabel, pdfLabel), links.map { it["label"].asString })
+                    secondLink = links[1]["linkId"].asString
+                    toolCall(links[0]["linkId"].asString)
+                }
+                3 -> {
+                    assertTrue(page["text"].asString.contains(evidence[0]))
+                    firstPath = page["path"].asString
+                    toolCall(secondLink)
+                }
+                4 -> {
+                    assertTrue(page["text"].asString.contains(evidence[1]))
+                    answer("${evidence[0]} $firstPath ${evidence[1]} ${page["path"].asString}")
+                }
+                else -> error("Unexpected extra model call")
+            }
+        }
+        val result = (runSchoolResearch(model, config, "Design Workshop", repository) as ApiResult.Success).data
+        assertEquals(listOf("Design · 공지 · Workshop", pdfLabel, pdfLabel), result.sources)
+        assertEquals("${evidence[0]} $pdfLabel ${evidence[1]} $pdfLabel", result.answer)
+    }
+
     @Test fun assignmentAttachmentFailuresAreReportedWithoutCitingUnreadPdfOrSendingDiagnostics() = runBlocking {
         val course = course("Methods")
         val task = Assignment("work", course.id, "Paper", "See attachment.", null, null, null, null, null, false, false, false, source)
