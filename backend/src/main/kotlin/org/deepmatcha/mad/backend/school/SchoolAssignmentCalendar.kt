@@ -1,5 +1,7 @@
 package org.deepmatcha.mad.backend.school
 
+import org.deepmatcha.mad.contract.asCalendarDeadline
+import org.deepmatcha.mad.contract.NoteKind
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -31,14 +33,18 @@ internal class SchoolAssignmentCalendar(
             val imported = state.google.cache.flatMap { (calendar, items) ->
                 items.filterNot { it.source?.externalId in exported[calendar].orEmpty() }
             }
-            (state.assignments.values.mapNotNull { it.calendarItem() } + state.planner.events.values + classes + imported).filter {
+            // Notes remain stored in NotesRepository. Only dated LOCAL notes are projected.
+            val localNotes = state.planner.notes.values.mapNotNull { it.asCalendarDeadline() }
+            (state.assignments.values.mapNotNull { it.calendarItem() } +
+                state.planner.events.values + classes + imported + localNotes).filter {
                 !it.hidden && (showCompleted || it.completed != true) &&
                     it.startAt.date <= range.to && (it.endAt?.date ?: it.startAt.date) >= range.from
             }.sortedWith(compareBy<CalendarItem> { it.startAt.date }.thenBy { it.startAt.time })
         }.distinctUntilChanged()
 
     override suspend fun getCalendarItem(itemId: String) =
-        store.state.value.item(itemId).orNotFound()
+        (store.state.value.item(itemId)
+            ?: store.state.value.planner.notes[itemId]?.asCalendarDeadline()).orNotFound()
 
     override suspend fun createLocalEvent(input: LocalEventInput): ApiResult<CalendarItem> =
         store.update { state ->
@@ -56,7 +62,9 @@ internal class SchoolAssignmentCalendar(
                 startAt = patch.startAt.or(local.startAt), endAt = patch.endAt.or(local.endAt),
                 classMode = patch.classMode.or(local.classMode), completed = patch.completed.or(local.completed)))
             val assignment = state.assignments[itemId] ?: return@update state to
-                if (state.item(itemId) != null) unsupported() else notFound()
+                if (state.item(itemId) != null ||
+                    state.planner.notes[itemId]?.asCalendarDeadline() != null
+                ) unsupported() else notFound()
             val current = assignment.overrides
             val title = patch.title.or(current.title)
             if (title != null && title.isBlank()) {
@@ -83,7 +91,9 @@ internal class SchoolAssignmentCalendar(
     override suspend fun deleteLocalEvent(itemId: String): ApiResult<DeleteReceipt> =
         store.update { state ->
             if (itemId !in state.planner.events) return@update state to
-                if (itemId in state.assignments || state.item(itemId) != null) unsupported() else notFound()
+                if (itemId in state.assignments || state.item(itemId) != null ||
+                    state.planner.notes[itemId]?.asCalendarDeadline() != null
+                ) unsupported() else notFound()
             val remote = if (state.google.exports.values.any { it.item.id == itemId }) ExportState.QUEUED else ExportState.NOT_APPLICABLE
             state.copy(planner = state.planner.copy(events = state.planner.events - itemId)) to ApiResult.Success(DeleteReceipt(true, remote))
         }
