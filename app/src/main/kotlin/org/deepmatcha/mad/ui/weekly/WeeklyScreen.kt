@@ -61,6 +61,7 @@ import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.CalendarKind
 import org.deepmatcha.mad.contract.DateRange
+import org.deepmatcha.mad.ui.calendar.PendingChangesBanner
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -78,9 +79,9 @@ private val LegendText = Color(0xFF8A8A99)
 
 /** 필터에서 고르는 일정 종류 */
 private enum class WeeklyFilter(val label: String) {
-    CLASS("수업"),
-    DEADLINE("과제 마감"),
-    EVENT("일정")
+    CLASS("Class"),
+    DEADLINE("Deadline"),
+    EVENT("Event")
 }
 
 private fun CalendarItem.filterCategory(): WeeklyFilter = when (kind) {
@@ -94,6 +95,9 @@ private fun CalendarItem.filterCategory(): WeeklyFilter = when (kind) {
 fun WeeklyScreen(
     onAssignmentClick: (String) -> Unit,
     onLocalNoteClick: (String) -> Unit = {},
+    onEventClick: (CalendarItem) -> Unit = {},
+    onAddEventClick: (LocalDate) -> Unit = {},
+    onPendingChangesClick: () -> Unit = {},
     onRegisterClick: () -> Unit,
     onClassClick: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -137,6 +141,10 @@ fun WeeklyScreen(
     }.collectAsState(initial = emptyList())
     val localNoteIds = notes.filter { it.kind == NoteKind.LOCAL }.map { it.id }.toSet()
 
+    val pendingChanges by remember(dependencies) {
+        dependencies.calendar.observePendingChanges()
+    }.collectAsState(initial = emptyList())
+
     // 직접 등록한 수업까지 색이 겹치지 않게 하려면 시간표 항목도 알아야 한다
     val timetableEntries by remember(dependencies) {
         dependencies.timetable.observeTimetableEntries()
@@ -151,11 +159,15 @@ fun WeeklyScreen(
         mutableStateOf(WeeklyFilter.entries.map { it.name })
     }
     var filterMenuOpen by remember { mutableStateOf(false) }
+    var addMenuOpen by remember { mutableStateOf(false) }
     val filterActive = shownKinds.size < WeeklyFilter.entries.size
 
     val shownItems = remember(items, shownKinds) {
         items.filter { it.filterCategory().name in shownKinds }
     }
+
+    // Timetable / Tasks 보기 전환
+    var mode by rememberSaveable { mutableStateOf(WeeklyMode.TIMETABLE) }
 
     // 제목을 누르면 열리는 월 달력 (먼 주로 바로 이동)
     var weekPickerOpen by remember { mutableStateOf(false) }
@@ -205,7 +217,7 @@ fun WeeklyScreen(
                             } else {
                                 Icons.Filled.KeyboardArrowDown
                             },
-                            contentDescription = "달력에서 주 고르기",
+                            contentDescription = "Pick a week from the calendar",
                             tint = WeeklyInk,
                             modifier = Modifier.size(20.dp)
                         )
@@ -244,19 +256,55 @@ fun WeeklyScreen(
                 Spacer(Modifier.weight(1f))
 
                 // 시간표 등록
-                HeaderButton(
-                    icon = Icons.Filled.Add,
-                    description = "시간표 등록",
-                    active = false,
-                    onClick = onRegisterClick
-                )
+                Box {
+                    HeaderButton(
+                        icon = Icons.Filled.Add,
+                        description = "Add schedule item",
+                        active = addMenuOpen,
+                        onClick = { addMenuOpen = true }
+                    )
+
+                    DropdownMenu(
+                        expanded = addMenuOpen,
+                        onDismissRequest = { addMenuOpen = false },
+                        containerColor = Color.White
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Add event",
+                                    color = WeeklyInk,
+                                    fontSize = 14.sp
+                                )
+                            },
+                            onClick = {
+                                addMenuOpen = false
+                                val defaultDate = if (today in weekStart..weekEnd) today else weekStart
+                                onAddEventClick(defaultDate)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Set up timetable",
+                                    color = WeeklyInk,
+                                    fontSize = 14.sp
+                                )
+                            },
+                            onClick = {
+                                addMenuOpen = false
+                                onRegisterClick()
+                            }
+                        )
+                    }
+                }
 
                 Spacer(Modifier.width(10.dp))
 
                 // 오늘이 있는 주로 이동
                 HeaderButton(
                     icon = Icons.Outlined.Today,
-                    description = "오늘로 이동",
+                    description = "Go to today",
                     active = false,
                     onClick = {
                         weekStartEpochDay = thisWeekStart.toEpochDay()
@@ -270,7 +318,7 @@ fun WeeklyScreen(
                 Box {
                     HeaderButton(
                         icon = Icons.Outlined.Tune,
-                        description = "일정 종류 필터",
+                        description = "Filter by type",
                         active = filterActive,
                         onClick = { filterMenuOpen = true }
                     )
@@ -328,8 +376,14 @@ fun WeeklyScreen(
                         top = 14.dp,
                         bottom = 18.dp
                     ),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                WeeklyModeToggle(
+                    selected = mode,
+                    onSelect = { mode = it }
+                )
+
                 WeekNavigator(
                     label = "${weekStart.format(MonthDay)} – " +
                         weekEnd.format(MonthDay),
@@ -344,6 +398,32 @@ fun WeeklyScreen(
                 )
             }
 
+            if (pendingChanges.isNotEmpty()) {
+                PendingChangesBanner(
+                    count = pendingChanges.size,
+                    onClick = onPendingChangesClick,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                )
+            }
+
+            if (mode == WeeklyMode.TASKS) {
+                WeeklyTaskList(
+                    weekStart = weekStart,
+                    today = today,
+                    items = shownItems,
+                    courses = courses,
+                    localNoteIds = localNoteIds,
+                    onAssignmentClick = onAssignmentClick,
+                    onLocalNoteClick = onLocalNoteClick,
+                    onEventClick = onEventClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                )
+                return@Column
+            }
+
             WeeklyTimetable(
                 weekStart = weekStart,
                 today = today,
@@ -353,6 +433,7 @@ fun WeeklyScreen(
                 recenterRequest = recenterRequest,
                 onAssignmentClick = onAssignmentClick,
                 onLocalNoteClick = onLocalNoteClick,
+                onEventClick = onEventClick,
                 localNoteIds = localNoteIds,
                 onClassClick = onClassClick,
                 modifier = Modifier
@@ -416,7 +497,7 @@ private fun WeekNavigator(
     ) {
         WeekArrow(
             icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-            description = "이전 주",
+            description = "Previous week",
             onClick = onPrevious
         )
 
@@ -432,7 +513,7 @@ private fun WeekNavigator(
 
         WeekArrow(
             icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            description = "다음 주",
+            description = "Next week",
             onClick = onNext
         )
     }
@@ -473,7 +554,7 @@ private fun WeeklyLegend() {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LegendItem(label = "수업") {
+        LegendItem(label = "Class") {
             Box(
                 modifier = Modifier
                     .size(14.dp)
@@ -482,7 +563,7 @@ private fun WeeklyLegend() {
             )
         }
 
-        LegendItem(label = "온라인") {
+        LegendItem(label = "Online") {
             Box(
                 modifier = Modifier
                     .size(14.dp)
@@ -492,7 +573,7 @@ private fun WeeklyLegend() {
             )
         }
 
-        LegendItem(label = "휴강") {
+        LegendItem(label = "Cancelled") {
             Box(
                 modifier = Modifier
                     .size(14.dp)
@@ -510,7 +591,7 @@ private fun WeeklyLegend() {
             }
         }
 
-        LegendItem(label = "마감 (아래 선 = 마감 시각)") {
+        LegendItem(label = "Due (bottom line = due time)") {
             Box(
                 modifier = Modifier
                     .width(14.dp)

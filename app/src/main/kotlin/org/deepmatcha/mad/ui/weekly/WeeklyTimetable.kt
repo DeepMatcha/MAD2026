@@ -1,6 +1,7 @@
 package org.deepmatcha.mad.ui.weekly
 
 import androidx.compose.foundation.ScrollState
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -26,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -56,10 +59,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.contract.CalendarItem
+import org.deepmatcha.mad.contract.CalendarKind
 import org.deepmatcha.mad.contract.ClassMode
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -113,6 +120,7 @@ internal fun WeeklyTimetable(
     recenterRequest: Int,
     onAssignmentClick: (String) -> Unit,
     onLocalNoteClick: (String) -> Unit,
+    onEventClick: (CalendarItem) -> Unit = {},
     localNoteIds: Set<String>,
     onClassClick: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -188,6 +196,7 @@ internal fun WeeklyTimetable(
                 scrollState = scrollState,
                 onAssignmentClick = onAssignmentClick,
                 onLocalNoteClick = onLocalNoteClick,
+                onEventClick = onEventClick,
                 localNoteIds = localNoteIds,
                 onClassClick = onClassClick
             )
@@ -219,6 +228,7 @@ internal fun WeeklyTimetable(
             courseOrder = courseOrder,
             onAssignmentClick = onAssignmentClick,
             onLocalNoteClick = onLocalNoteClick,
+            onEventClick = onEventClick,
             localNoteIds = localNoteIds
         )
     }
@@ -347,6 +357,7 @@ private fun TimeGrid(
     scrollState: ScrollState,
     onAssignmentClick: (String) -> Unit,
     onLocalNoteClick: (String) -> Unit,
+    onEventClick: (CalendarItem) -> Unit,
     localNoteIds: Set<String>,
     onClassClick: (String) -> Unit
 ) {
@@ -482,7 +493,8 @@ private fun TimeGrid(
                             ClassBlock(
                                 block = block,
                                 palette = palette,
-                                onClick = onClassClick
+                                onClassClick = onClassClick,
+                                onEventClick = onEventClick
                             )
                         }
                     }
@@ -501,10 +513,12 @@ private fun TimeGrid(
 private fun ClassBlock(
     block: TimedBlock,
     palette: CoursePalette,
-    onClick: (String) -> Unit
+    onClassClick: (String) -> Unit,
+    onEventClick: (CalendarItem) -> Unit
 ) {
     val item = block.item
     val entryId = item.timetableEntryId
+    val isEvent = item.kind == CalendarKind.EVENT
     val narrow = block.columns > 1
     val cancelled = item.classMode == ClassMode.CANCELLED
     val online = item.classMode == ClassMode.ONLINE
@@ -514,8 +528,11 @@ private fun ClassBlock(
             .fillMaxSize()
             .clip(RoundedCornerShape(BlockRadius))
             .background(if (cancelled) CancelledFace else palette.face)
-            .clickable(enabled = entryId != null) {
-                entryId?.let(onClick)
+            .clickable(enabled = entryId != null || isEvent) {
+                when {
+                    entryId != null -> onClassClick(entryId)
+                    isEvent -> onEventClick(item)
+                }
             }
             .then(
                 if (online) {
@@ -547,8 +564,8 @@ private fun ClassBlock(
 
         // 좁은 칸의 온라인 수업은 자리가 없어 점선만 표시
         val modeLabel = when {
-            cancelled -> "휴강"
-            online && !narrow -> "온라인"
+            cancelled -> "Cancelled"
+            online && !narrow -> "Online"
             else -> null
         }
 
@@ -641,7 +658,7 @@ private fun DeadlineBlock(
 
         // 넓은 칸은 "13:00 마감", 절반 칸은 시각만
         Text(
-            text = if (narrow) time else "$time 마감",
+            text = if (narrow) time else "Due $time",
             color = palette.text,
             fontSize = if (narrow) 7.sp else 8.sp,
             lineHeight = 10.sp,
@@ -851,6 +868,7 @@ private fun AllDayRow(
     courseOrder: Map<String, Int>,
     onAssignmentClick: (String) -> Unit,
     onLocalNoteClick: (String) -> Unit,
+    onEventClick: (CalendarItem) -> Unit,
     localNoteIds: Set<String>
 ) {
     Row(
@@ -875,10 +893,11 @@ private fun AllDayRow(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "종일",
+                text = "All\nday",
                 color = AllDayLabel,
-                fontSize = 9.sp,
-                lineHeight = 12.sp,
+                fontSize = 8.sp,
+                lineHeight = 10.sp,
+                textAlign = TextAlign.Center,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -889,6 +908,23 @@ private fun AllDayRow(
                 .fillMaxHeight()
         ) {
             val columnWidth = maxWidth / 7
+
+            // 다 못 넣은 날을 누르면 그날의 종일 항목을 모두 펼친다
+            var expandedDay by remember(layout) {
+                mutableStateOf<Int?>(null)
+            }
+
+            fun open(item: CalendarItem) {
+                val assignmentId = item.assignmentId
+
+                if (assignmentId != null) {
+                    onAssignmentClick(assignmentId)
+                } else if (item.id in localNoteIds) {
+                    onLocalNoteClick(item.id)
+                } else if (item.kind == CalendarKind.EVENT) {
+                    onEventClick(item)
+                }
+            }
 
             layout.allDay.forEach { block ->
                 val palette = paletteFor(block.item, courseOrder)
@@ -907,12 +943,15 @@ private fun AllDayRow(
                             .alpha(if (completed) 0.45f else 1f)
                             .meltingOutline(palette, BlockRadius)
                             .clickable(
-                                enabled = block.item.assignmentId != null ||
+                                enabled = layout.allDayOverflow[block.startDay] > 0 ||
+                                    block.item.assignmentId != null ||
                                     block.item.id in localNoteIds
                             ) {
-                                val item = block.item
-                                if (item.assignmentId != null) onAssignmentClick(item.assignmentId!!)
-                                else if (item.id in localNoteIds) onLocalNoteClick(item.id)
+                                if (layout.allDayOverflow[block.startDay] > 0) {
+                                    expandedDay = block.startDay
+                                } else {
+                                    open(block.item)
+                                }
                             }
                             .padding(start = 5.dp, end = 2.dp, bottom = 6.dp),
                         contentAlignment = Alignment.BottomStart
@@ -946,6 +985,9 @@ private fun AllDayRow(
                             )
                             .clip(RoundedCornerShape(5.dp))
                             .background(palette.face)
+                            .clickable(enabled = block.item.kind == CalendarKind.EVENT) {
+                                open(block.item)
+                            }
                             .padding(start = 6.dp, end = 4.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
@@ -976,6 +1018,7 @@ private fun AllDayRow(
                             text = "+$count",
                             modifier = Modifier
                                 .clip(RoundedCornerShape(100.dp))
+                                .clickable { expandedDay = day }
                                 .background(Color.White)
                                 .border(
                                     1.dp,
@@ -990,6 +1033,110 @@ private fun AllDayRow(
                         )
                     }
                 }
+            }
+
+            BackHandler(enabled = expandedDay != null) { expandedDay = null }
+
+            expandedDay?.let { day ->
+                // 누른 요일 칸 위에 띄우되 카드 밖으로 나가지 않게 한다
+                val x = (columnWidth * day + columnWidth / 2 - AllDayPopupWidth / 2)
+                    .coerceIn(0.dp, (maxWidth - AllDayPopupWidth).coerceAtLeast(0.dp))
+
+                Popup(
+                    alignment = Alignment.BottomStart,
+                    offset = with(LocalDensity.current) {
+                        IntOffset(x.roundToPx(), -4.dp.roundToPx())
+                    },
+                    onDismissRequest = { expandedDay = null },
+                    // focusable=true면 닫힌 뒤 포커스가 돌아오지 않아 ANR이 난다. 뒤로 가기는 BackHandler가 처리
+                    properties = PopupProperties(focusable = false)
+                ) {
+                    AllDayPopup(
+                        blocks = layout.allDayByDay[day],
+                        courseOrder = courseOrder,
+                        canOpen = { item ->
+                            item.assignmentId != null ||
+                                item.id in localNoteIds ||
+                                item.kind == CalendarKind.EVENT
+                        },
+                        onItemClick = { item ->
+                            expandedDay = null
+                            open(item)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val AllDayPopupWidth = 172.dp
+
+/** 하루의 종일 항목 전체. 항목을 누르면 상세로 넘어간다. */
+@Composable
+private fun AllDayPopup(
+    blocks: List<AllDayBlock>,
+    courseOrder: Map<String, Int>,
+    canOpen: (CalendarItem) -> Boolean,
+    onItemClick: (CalendarItem) -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+
+    Column(
+        modifier = Modifier
+            .width(AllDayPopupWidth)
+            .heightIn(max = 232.dp)
+            .shadow(elevation = 8.dp, shape = shape)
+            .clip(shape)
+            .background(Color.White)
+            .border(1.dp, AllDayTopLine, shape)
+            .verticalScroll(rememberScrollState())
+            .padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        blocks.forEach { block ->
+            val item = block.item
+            val palette = paletteFor(item, courseOrder)
+            val completed = item.completed == true
+            val rowShape = RoundedCornerShape(8.dp)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (completed) 0.45f else 1f)
+                    .clip(rowShape)
+                    .background(palette.face)
+                    .clickable(enabled = canOpen(item)) { onItemClick(item) }
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 마감은 과목 색 세로 선, 여러 날 일정은 선 없이
+                if (block.isDeadline) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 3.dp, height = 14.dp)
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(palette.line)
+                    )
+
+                    Spacer(Modifier.width(6.dp))
+                }
+
+                Text(
+                    text = item.title,
+                    modifier = Modifier.weight(1f),
+                    color = WeeklyInk,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (completed) {
+                        TextDecoration.LineThrough
+                    } else {
+                        null
+                    }
+                )
             }
         }
     }

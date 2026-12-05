@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -91,7 +92,7 @@ private val OnBlue = Color(0xFFF5F5F5)
 
 private val KstZone = ZoneId.of("Asia/Seoul")
 private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
-private val DayShort = listOf("월", "화", "수", "목", "금", "토", "일")
+private val DayShort = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 private fun DayOfWeek.short() = DayShort[value - 1]
 
@@ -217,7 +218,7 @@ private fun ScreenHeader(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = "뒤로 가기",
+                contentDescription = "Back",
                 tint = WeeklyInk,
                 modifier = Modifier.size(26.dp)
             )
@@ -322,11 +323,11 @@ private fun CourseList(
     val registered = courseRows.count { it.entries.isNotEmpty() }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScreenHeader(title = "시간표 등록", onBack = onBack)
+        ScreenHeader(title = "Set Up Timetable", onBack = onBack)
 
         Text(
-            text = "LearningX에서 가져온 과목이에요. " +
-                "과목마다 수업 요일과 시간을 등록해 주세요.",
+            text = "These courses were imported from LearningX. " +
+                "Add the days and times for each course.",
             modifier = Modifier.padding(
                 start = 24.dp,
                 end = 24.dp,
@@ -358,7 +359,7 @@ private fun CourseList(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "/ ${courseRows.size} 과목 등록됨",
+                    text = "/ ${courseRows.size} courses set up",
                     color = BodyGray,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
@@ -420,7 +421,7 @@ private fun CourseList(
                 .navigationBarsPadding()
                 .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 20.dp)
         ) {
-            PrimaryButton(text = "완료", enabled = true, onClick = onBack)
+            PrimaryButton(text = "Done", enabled = true, onClick = onBack)
         }
     }
 }
@@ -484,7 +485,7 @@ private fun ClassRowCard(
                 }
             } else {
                 Text(
-                    text = "수업 시간 없음",
+                    text = "No class times",
                     color = EmptyGray,
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
@@ -495,7 +496,7 @@ private fun ClassRowCard(
 
         // 아직 시간이 없는 과목은 버튼을 진하게 해서 눈에 띄게 한다
         Text(
-            text = "+ 시간 추가",
+            text = "+ Add time",
             modifier = Modifier
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (hasTimes) SoftBlue else WeeklyBlue)
@@ -545,7 +546,7 @@ private fun AddCustomRow(onClick: () -> Unit) {
         )
 
         Text(
-            text = "목록에 없는 수업 직접 추가",
+            text = "Add a class not on the list",
             color = BodyGray,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium
@@ -579,6 +580,8 @@ private fun ClassTimeEditor(
 
     var courseId by remember { mutableStateOf(entry?.courseId ?: initialCourseId) }
     var customTitle by remember { mutableStateOf(entry?.title ?: initialTitle) }
+    var location by remember { mutableStateOf(entry?.location.orEmpty()) }
+    var validFrom by remember { mutableStateOf(entry?.validFrom) }
     var validUntil by remember { mutableStateOf(entry?.validUntil) }
 
     val slots = remember {
@@ -596,7 +599,6 @@ private fun ClassTimeEditor(
     }
 
     var courseMenuOpen by remember { mutableStateOf(false) }
-    var repeatMenuOpen by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -614,29 +616,35 @@ private fun ClassTimeEditor(
         ).show()
     }
 
-    fun pickEndDate() {
-        val initial = validUntil ?: LocalDate.now(KstZone)
+    fun pickDate(initial: LocalDate?, onPicked: (LocalDate) -> Unit) {
+        val seed = initial ?: LocalDate.now(KstZone)
 
         DatePickerDialog(
             context,
             { _, year, month, day ->
-                validUntil = LocalDate.of(year, month + 1, day)
+                onPicked(LocalDate.of(year, month + 1, day))
             },
-            initial.year,
-            initial.monthValue - 1,
-            initial.dayOfMonth
+            seed.year,
+            seed.monthValue - 1,
+            seed.dayOfMonth
         ).show()
     }
 
     fun save() {
+        val normalizedLocation = location.trim().ifEmpty { null }
         when {
             title.isBlank() -> {
-                errorMessage = "수업 이름을 입력해 주세요."
+                errorMessage = "Enter a class name."
                 return
             }
 
             slots.any { it.end <= it.start } -> {
-                errorMessage = "종료 시간은 시작 시간보다 늦어야 해요."
+                errorMessage = "The end time must be later than the start time."
+                return
+            }
+
+            validFrom != null && validUntil != null && validUntil!! < validFrom!! -> {
+                errorMessage = "The end date must be on or after the start date."
                 return
             }
         }
@@ -655,6 +663,8 @@ private fun ClassTimeEditor(
                         dayOfWeek = PatchField.Set(slot.day),
                         startTime = PatchField.Set(slot.start),
                         endTime = PatchField.Set(slot.end),
+                        location = PatchField.Set(normalizedLocation),
+                        validFrom = PatchField.Set(validFrom),
                         validUntil = PatchField.Set(validUntil)
                     )
                 ) is ApiResult.Failure
@@ -668,8 +678,8 @@ private fun ClassTimeEditor(
                             dayOfWeek = slot.day,
                             startTime = slot.start,
                             endTime = slot.end,
-                            location = null,
-                            validFrom = null,
+                            location = normalizedLocation,
+                            validFrom = validFrom,
                             validUntil = validUntil
                         )
                     ) is ApiResult.Failure
@@ -678,7 +688,7 @@ private fun ClassTimeEditor(
 
             saving = false
             if (failed) {
-                errorMessage = "저장하지 못했어요. 다시 시도해 주세요."
+                errorMessage = "Couldn't save. Please try again."
             } else {
                 onClose()
             }
@@ -694,7 +704,7 @@ private fun ClassTimeEditor(
             saving = false
 
             if (result is ApiResult.Failure) {
-                errorMessage = "삭제하지 못했어요. 다시 시도해 주세요."
+                errorMessage = "Couldn't delete. Please try again."
             } else {
                 onClose()
             }
@@ -703,7 +713,7 @@ private fun ClassTimeEditor(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
-            title = if (isEdit) "수업 시간 수정" else "수업 시간 추가",
+            title = if (isEdit) "Edit Class Time" else "Add Class Time",
             onBack = onClose
         )
 
@@ -716,7 +726,7 @@ private fun ClassTimeEditor(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // 과목
-            FieldGroup(label = "과목") {
+            FieldGroup(label = "Course") {
                 Box {
                     InputBox(onClick = { courseMenuOpen = true }) {
                         Row(
@@ -726,7 +736,7 @@ private fun ClassTimeEditor(
                         ) {
                             ColorDot(palette.line)
                             Text(
-                                text = course?.name ?: "목록에 없는 수업",
+                                text = course?.name ?: "Class not on the list",
                                 color = WeeklyInk,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
@@ -737,7 +747,7 @@ private fun ClassTimeEditor(
 
                         Icon(
                             imageVector = Icons.Filled.KeyboardArrowDown,
-                            contentDescription = "과목 선택",
+                            contentDescription = "Choose course",
                             tint = WeeklyInk,
                             modifier = Modifier.size(20.dp)
                         )
@@ -768,7 +778,7 @@ private fun ClassTimeEditor(
                         }
 
                         DropdownMenuItem(
-                            text = { MenuText("목록에 없는 수업") },
+                            text = { MenuText("Class not on the list") },
                             onClick = {
                                 courseId = null
                                 courseMenuOpen = false
@@ -780,7 +790,7 @@ private fun ClassTimeEditor(
 
             // 과목이 없는 수업은 이름을 직접 적는다
             if (course == null) {
-                FieldGroup(label = "수업 이름") {
+                FieldGroup(label = "Class name") {
                     InputBox(onClick = null) {
                         BasicTextField(
                             value = customTitle,
@@ -799,7 +809,7 @@ private fun ClassTimeEditor(
                                 Box {
                                     if (customTitle.isEmpty()) {
                                         Text(
-                                            text = "예: 팀 프로젝트 회의",
+                                            text = "e.g. Team project meeting",
                                             color = EmptyGray,
                                             fontSize = 15.sp
                                         )
@@ -820,14 +830,14 @@ private fun ClassTimeEditor(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "시간 ${index + 1}",
+                            text = "Time ${index + 1}",
                             modifier = Modifier.weight(1f),
                             color = WeeklyInk,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "빼기",
+                            text = "Remove",
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { slots.removeAt(index) }
@@ -839,7 +849,7 @@ private fun ClassTimeEditor(
                     }
                 }
 
-                FieldGroup(label = "요일") {
+                FieldGroup(label = "Day") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -854,10 +864,10 @@ private fun ClassTimeEditor(
                     }
                 }
 
-                FieldGroup(label = "시간") {
+                FieldGroup(label = "Time") {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TimeBox(
-                            label = "시작",
+                            label = "Start",
                             time = slot.start,
                             modifier = Modifier.weight(1f),
                             onClick = {
@@ -868,7 +878,7 @@ private fun ClassTimeEditor(
                             }
                         )
                         TimeBox(
-                            label = "종료",
+                            label = "End",
                             time = slot.end,
                             modifier = Modifier.weight(1f),
                             onClick = {
@@ -882,53 +892,95 @@ private fun ClassTimeEditor(
                 }
             }
 
-            // 반복: 매주 반복하고, 원하면 끝나는 날을 정한다
-            FieldGroup(label = "반복") {
-                Box {
-                    InputBox(onClick = { repeatMenuOpen = true }) {
-                        Text(
-                            text = "매주 반복",
-                            modifier = Modifier.weight(1f),
+            // 강의실 (선택)
+            FieldGroup(label = "Room / Location (optional)") {
+                InputBox(onClick = null) {
+                    BasicTextField(
+                        value = location,
+                        onValueChange = {
+                            location = it
+                            errorMessage = null
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        textStyle = TextStyle(
                             color = WeeklyInk,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = validUntil
-                                ?.let { "${it.monthValue}월 ${it.dayOfMonth}일까지" }
-                                ?: "종료일 없음",
-                            color = SubText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        ),
+                        decorationBox = { inner ->
+                            Box {
+                                if (location.isEmpty()) {
+                                    Text(
+                                        text = "e.g. Bldg 310, Room 405",
+                                        color = EmptyGray,
+                                        fontSize = 15.sp
+                                    )
+                                }
+                                inner()
+                            }
+                        }
+                    )
+                    if (location.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable { location = "" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Clear location",
+                                tint = SubText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
+                }
+            }
 
-                    DropdownMenu(
-                        expanded = repeatMenuOpen,
-                        onDismissRequest = { repeatMenuOpen = false },
-                        containerColor = Color.White
-                    ) {
-                        DropdownMenuItem(
-                            text = { MenuText("종료일 정하기") },
-                            onClick = {
-                                repeatMenuOpen = false
-                                pickEndDate()
+            // 반복: 매주 반복하고, 원하면 시작일과 종료일을 정한다
+            FieldGroup(label = "Repeat weekly") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RepeatDateBox(
+                        label = "Starts",
+                        date = validFrom,
+                        emptyText = "Immediately",
+                        modifier = Modifier.weight(1f),
+                        onPick = {
+                            pickDate(validFrom) { picked ->
+                                validFrom = picked
+                                errorMessage = null
                             }
-                        )
-                        DropdownMenuItem(
-                            text = { MenuText("종료일 없음") },
-                            onClick = {
-                                validUntil = null
-                                repeatMenuOpen = false
+                        },
+                        onClear = {
+                            validFrom = null
+                            errorMessage = null
+                        }
+                    )
+                    RepeatDateBox(
+                        label = "Ends",
+                        date = validUntil,
+                        emptyText = "No end date",
+                        modifier = Modifier.weight(1f),
+                        onPick = {
+                            pickDate(validUntil ?: validFrom) { picked ->
+                                validUntil = picked
+                                errorMessage = null
                             }
-                        )
-                    }
+                        },
+                        onClear = {
+                            validUntil = null
+                            errorMessage = null
+                        }
+                    )
                 }
             }
 
             if (!isEdit) {
                 Text(
-                    text = "+ 다른 요일·시간 추가",
+                    text = "+ Add another day/time",
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { slots.add(slots.last()) }
@@ -940,6 +992,8 @@ private fun ClassTimeEditor(
             }
 
             // 미리보기
+            val trimmedLocation = location.trim()
+            val rangeNote = formatRepeatRange(validFrom, validUntil)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -949,7 +1003,7 @@ private fun ClassTimeEditor(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "미리보기",
+                    text = "Preview",
                     color = SubText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -962,14 +1016,29 @@ private fun ClassTimeEditor(
                     ) {
                         ColorDot(palette.line)
                         Text(
-                            text = "매주 ${slot.day.short()}요일 " +
-                                "${slot.start.format(TimeFormat)}–" +
-                                slot.end.format(TimeFormat),
+                            text = buildString {
+                                append("Every ${slot.day.short()} ")
+                                append("${slot.start.format(TimeFormat)}–${slot.end.format(TimeFormat)}")
+                                if (trimmedLocation.isNotEmpty()) {
+                                    append(" · $trimmedLocation")
+                                }
+                            },
                             color = WeeklyInk,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+
+                if (rangeNote != null) {
+                    Text(
+                        text = rangeNote,
+                        color = BodyGray,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
 
@@ -991,14 +1060,14 @@ private fun ClassTimeEditor(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PrimaryButton(
-                text = "저장",
+                text = "Save",
                 enabled = !saving,
                 onClick = { save() }
             )
 
             if (isEdit) {
                 Text(
-                    text = "이 수업 시간 삭제",
+                    text = "Delete this class time",
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = !saving) { delete() }
@@ -1117,5 +1186,78 @@ private fun DayChip(
             fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
         )
+    }
+}
+
+private fun LocalDate.shortLabel(): String {
+    val monthName = month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+    return "$monthName $dayOfMonth"
+}
+
+private fun formatRepeatRange(validFrom: LocalDate?, validUntil: LocalDate?): String? = when {
+    validFrom != null && validUntil != null ->
+        "${validFrom.shortLabel()} – ${validUntil.shortLabel()}"
+    validFrom != null ->
+        "From ${validFrom.shortLabel()}"
+    validUntil != null ->
+        "Until ${validUntil.shortLabel()}"
+    else -> null
+}
+
+@Composable
+private fun RepeatDateBox(
+    label: String,
+    date: LocalDate?,
+    emptyText: String,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .height(54.dp)
+            .clip(shape)
+            .background(Color.White)
+            .border(1.dp, InputLine, shape)
+            .clickable(onClick = onPick)
+            .padding(start = 14.dp, end = if (date != null) 6.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = SubText,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = date?.shortLabel() ?: emptyText,
+                color = if (date != null) WeeklyInk else EmptyGray,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (date != null) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onClear),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Clear $label date",
+                    tint = SubText,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     }
 }

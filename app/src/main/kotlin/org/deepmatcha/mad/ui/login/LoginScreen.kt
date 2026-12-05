@@ -158,14 +158,14 @@ fun LoginScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "학교 계정으로 로그인",
+                    text = "Sign in with your school account",
                     color = Ink,
                     fontSize = 26.sp,
                     lineHeight = 38.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "LearningX에서 쓰는 아이디와 비밀번호를 입력해 주세요.",
+                    text = "Enter the ID and password you use for LearningX.",
                     color = Mute,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
@@ -174,14 +174,14 @@ fun LoginScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 LoginField(
-                    label = "아이디",
+                    label = "ID",
                     value = userId,
                     onValueChange = {
                         userId = it
                         errorMessage = null
                         credentialsRejected = false
                     },
-                    placeholder = "아이디 입력",
+                    placeholder = "Enter your ID",
                     enabled = !loading,
                     isError = credentialsRejected,
                     keyboardOptions = KeyboardOptions(
@@ -195,14 +195,14 @@ fun LoginScreen(
                 )
 
                 LoginField(
-                    label = "비밀번호",
+                    label = "Password",
                     value = password,
                     onValueChange = {
                         password = it
                         errorMessage = null
                         credentialsRejected = false
                     },
-                    placeholder = "비밀번호 입력",
+                    placeholder = "Enter your password",
                     enabled = !loading,
                     isError = credentialsRejected,
                     errorText = errorMessage,
@@ -232,9 +232,9 @@ fun LoginScreen(
                                     Icons.Outlined.Visibility
                                 },
                                 contentDescription = if (passwordVisible) {
-                                    "비밀번호 숨기기"
+                                    "Hide password"
                                 } else {
-                                    "비밀번호 보기"
+                                    "Show password"
                                 },
                                 tint = Mute,
                                 modifier = Modifier.size(20.dp)
@@ -253,7 +253,7 @@ fun LoginScreen(
                             .size(14.dp)
                     )
                     Text(
-                        text = "비밀번호는 이 기기에만 저장되고 학교 로그인에만 쓰여요.",
+                        text = "Your password is stored only on this device and used only to sign in to your school.",
                         color = Mute,
                         fontSize = 12.sp,
                         lineHeight = 16.sp
@@ -281,7 +281,7 @@ fun LoginScreen(
                     )
                 } else {
                     Text(
-                        text = "로그인",
+                        text = "Sign in",
                         color = OnBlue,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
@@ -296,18 +296,18 @@ fun LoginScreen(
 private fun loginErrorMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.UNAUTHENTICATED,
     ApiErrorCode.INVALID_ARGUMENT ->
-        "아이디 또는 비밀번호가 올바르지 않아요."
+        "Incorrect ID or password."
 
     ApiErrorCode.NETWORK ->
-        "인터넷에 연결되어 있지 않아요. 연결을 확인하고 다시 시도해 주세요."
+        "You're offline. Check your connection and try again."
 
     ApiErrorCode.SOURCE_UNAVAILABLE ->
-        "학교 서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요."
+        "Can't reach the school server. Please try again later."
 
     ApiErrorCode.RATE_LIMIT ->
-        "로그인을 너무 여러 번 시도했어요. 잠시 후 다시 시도해 주세요."
+        "Too many sign-in attempts. Please try again later."
 
-    else -> "로그인하지 못했어요. 잠시 후 다시 시도해 주세요."
+    else -> "Couldn't sign in. Please try again later."
 }
 
 @Composable
