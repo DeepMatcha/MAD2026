@@ -58,6 +58,7 @@ class SchoolScheduleComparisonTest {
         }
         val result = runSchoolScheduleComparison(model, config, "Exam change 비교", catalog, listOf(pdf)) as ApiResult.Success
         assertEquals(listOf("pdf", change.id), opened)
+        assertEquals("공지 기준 시험은 12월 9일 11시입니다.", result.data.answer)
         assertEquals(2, result.data.sources.size)
         assertTrue(result.data.sources.first().contains("12쪽"))
         assertTrue(result.data.sources.last().contains(revised))
@@ -107,6 +108,103 @@ class SchoolScheduleComparisonTest {
         assertEquals(denied, result)
     }
 
+    @Test fun aFailedReadIsDisclosedWithItsCleanLabelWhenTwoOtherDocumentsSupportTheAnswer() = runBlocking {
+        val denied = ApiResult.Failure(ApiErrorCode.FORBIDDEN, false, "transport-only-diagnostic")
+        val docs = listOf(pdf("Original", original), pdf("Update", revised),
+            ComparisonPdf("Locked https://example.test/file?secret=never-shown") { denied },
+            ComparisonPdf("Blank") { ApiResult.Success(listOf(DocumentSection(1, "  "))) },
+            pdf("Unopened", "Not selected"))
+        var attempts = 0
+        val model = PersonalServerClient { _, _, body ->
+            assertFalse(requireNotNull(body).contains("transport-only-diagnostic"))
+            when (++attempts) {
+                1 -> {
+                    assertTrue(userMessages(body).first().contains("fails to open"))
+                    calls("L1", "L2", "L3")
+                }
+                2 -> calls("L4")
+                else -> answer("시험은 12월 9일로 보입니다.", "D1-1" to original, "D2-1" to revised)
+            }
+        }
+        val result = runSchoolScheduleComparison(model, config, "일정 비교", null, docs) as ApiResult.Success
+        val (answer, notice) = result.data.answer.split("\n\n", limit = 2)
+        assertEquals("시험은 12월 9일로 보입니다.", answer)
+        assertTrue(notice.contains("읽지 못한 자료: 선택한 PDF · Locked 링크 생략; 선택한 PDF · Blank\n"))
+        assertTrue(notice.contains("유보"))
+        assertFalse(notice.contains("Unopened"))
+        for (hidden in listOf("http", "never-shown", "transport-only-diagnostic", "school_document", "FORBIDDEN")) {
+            assertFalse(result.data.answer.contains(hidden))
+        }
+        assertEquals(2, result.data.sources.size)
+    }
+
+    @Test fun aRequiredDeadlineStatusTiesChangesAndConflictsToDistinctPreviousAndNewQuotes() = runBlocking {
+        val docs = listOf(pdf("Original", original), pdf("Update", revised))
+        val plain = listOf(cite("D1-1", original), cite("D2-1", revised))
+        val pair = listOf(cite("D1-1", "December 8 at 09:00", "previous"), cite("D2-1", "December 9 at 11:00", "new"))
+        val rejected = listOf(
+            null to plain,
+            null to pair,
+            "moved" to pair,
+            "changed" to plain,
+            "changed" to listOf(cite("D1-1", original), cite("D2-1", revised, "new")),
+            "conflict" to listOf(cite("D1-1", original, "previous"), cite("D2-1", revised)),
+            "changed" to listOf(cite("D1-1", original, "previous"), cite("D2-1", revised), cite("D1-1", original, "new")),
+            "changed" to listOf(cite("D1-1", original, "previous"), cite("D2-1", revised, "latest")),
+            "other" to pair,
+        )
+        for ((status, evidence) in rejected) {
+            var attempts = 0
+            val model = PersonalServerClient { _, _, body ->
+                when (++attempts) {
+                    1 -> calls("L1", "L2")
+                    2 -> answer("시험이 12월 9일로 변경되었습니다.", evidence, status)
+                    else -> {
+                        // The initial prompt and the correction name the same fields and values the verifier accepts.
+                        val prompts = userMessages(requireNotNull(body))
+                        assertEquals(2, prompts.size)
+                        for (prompt in prompts) {
+                            for (field in listOf("\"deadline_status\"", "\"changed\"", "\"conflict\"", "\"other\"",
+                                "\"deadline\":\"previous\"", "\"deadline\":\"new\"")) {
+                                assertTrue(field, prompt.contains(field))
+                            }
+                        }
+                        answer("시험이 12월 9일로 변경되었습니다.", evidence, status)
+                    }
+                }
+            }
+            val result = runSchoolScheduleComparison(model, config, "Check", null, docs)
+            assertEquals("$status $evidence", "school_compare_no_evidence", (result as? ApiResult.Failure)?.detail)
+            assertEquals(3, attempts)
+        }
+
+        for ((status, evidence) in listOf("changed" to pair, "conflict" to pair, "other" to plain)) {
+            var attempts = 0
+            val model = PersonalServerClient { _, _, _ ->
+                if (++attempts == 1) calls("L1", "L2") else answer("시험 일정 비교입니다.", evidence, status)
+            }
+            val result = runSchoolScheduleComparison(model, config, "Check", null, docs) as ApiResult.Success
+            assertEquals(2, attempts)
+            assertEquals("시험 일정 비교입니다.", result.data.answer)
+            assertEquals(if (status == "other") listOf(
+                "선택한 PDF · Original · 1쪽 — “$original”",
+                "선택한 PDF · Update · 1쪽 — “$revised”",
+            ) else listOf(
+                "선택한 PDF · Original · 1쪽 · 기존 기한 — “December 8 at 09:00”",
+                "선택한 PDF · Update · 1쪽 · 변경·상충 기한 — “December 9 at 11:00”",
+            ), result.data.sources)
+        }
+    }
+
+    private fun userMessages(body: String) = JsonParser.parseString(body).asJsonObject.getAsJsonArray("messages")
+        .map { it.asJsonObject }.filter { it["role"].asString == "user" }.map { it["content"].asString }
+
+    private fun cite(id: String, quote: String, deadline: String? = null) = JsonObject().apply {
+        addProperty("excerpt", id)
+        addProperty("quote", quote)
+        deadline?.let { addProperty("deadline", it) }
+    }
+
     private fun pdf(name: String, text: String) = ComparisonPdf(name) { ApiResult.Success(listOf(DocumentSection(1, text))) }
 
     private fun calls(vararg ids: String) = reply("tool_calls", JsonObject().apply {
@@ -122,12 +220,13 @@ class SchoolScheduleComparisonTest {
         })
     })
 
-    private fun answer(text: String, vararg refs: Pair<String, String>) = reply("stop", JsonObject().apply {
+    private fun answer(text: String, vararg refs: Pair<String, String>) = answer(text, refs.map { (id, quote) -> cite(id, quote) })
+
+    private fun answer(text: String, evidence: List<JsonObject>, status: String? = "other") = reply("stop", JsonObject().apply {
         addProperty("content", JsonObject().apply {
             addProperty("answer", text)
-            add("evidence", JsonArray().also { arr -> refs.forEach { (id, quote) ->
-                arr.add(JsonObject().apply { addProperty("excerpt", id); addProperty("quote", quote) })
-            } })
+            status?.let { addProperty("deadline_status", it) }
+            add("evidence", JsonArray().also { arr -> evidence.forEach(arr::add) })
         }.toString())
     })
 

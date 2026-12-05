@@ -48,9 +48,11 @@ internal suspend fun runSchoolScheduleComparison(
         Compare schedules in Korean as of $today (Asia/Seoul). Choose and open at least two different documents using open_link.
         Compare dates, deadlines, conditions, changes and conflicts. A newer date alone does not establish that an old notice was replaced.
         If the sources do not settle an issue, say so. Only material you read is evidence. The index contains titles only.
-        In your final reply provide a single JSON object with "answer" (short Korean comparison) and "evidence" (an array).
+        If a document fails to open, do not guess its content; say that conclusions depending on it are withheld.
+        In your final reply provide a single JSON object with "answer" (short Korean comparison), "deadline_status" and "evidence" (an array).
         For each distinct source include {"excerpt":"the observed excerpt ID","quote":"an exact short quote copied from that excerpt"}.
         Use quotes of 4–240 characters. Link IDs are for opening documents; excerpt IDs are printed with the actual text.
+        "deadline_status" is "changed" or "conflict" if the answer says a date or deadline changed or conflicts, else "other". Only then cite both deadlines with different quotes: add "deadline":"previous" to the earlier or original one and "deadline":"new" to the changed or conflicting one.
         Question:
     """.trimIndent() + "\n"
     if (question.isEmpty() || question.length + instructions.length > 2_000) {
@@ -103,7 +105,8 @@ internal suspend fun runSchoolScheduleComparison(
     val pages = ComparisonPages(documents, terms)
     val crawl = DynamicCrawlAgent(client, pages).run(config, INDEX, instructions + question) { answer ->
         if (pages.verifiedAnswer(answer.answer) != null) null
-        else "Open two different documents. Return the requested JSON; copy exact short quotes and their printed excerpt IDs from each."
+        else "Open two different documents. Return the requested JSON; copy exact short quotes and their printed excerpt IDs from each. " +
+            "Set \"deadline_status\". For \"changed\" or \"conflict\" mark one quote \"deadline\":\"previous\" and a different quote \"deadline\":\"new\"; for \"other\" omit \"deadline\"."
     }
     return when (crawl) {
         is ApiResult.Success -> pages.verifiedAnswer(crawl.data.answer)?.let { ApiResult.Success(it) } ?: pages.insufficientEvidence()
@@ -124,7 +127,8 @@ private class ComparisonPages(private val documents: List<ComparisonSource>, pri
     private val index = RenderedPage("일정 비교 자료 목록", paths.map { (path, idx) -> RenderedLink(path, documents[idx].label) })
     private val further = mutableMapOf<String, Pair<Int, List<Passage>>>()
     private val observed = linkedMapOf<String, Citation>()
-    private var readFailure: ApiResult.Failure? = null
+    // Keyed by document so that a later successful read of the same document clears its failure.
+    private val failures = linkedMapOf<Int, ApiResult.Failure>()
 
     override suspend fun read(url: URI): ApiResult<RenderedPage> {
         if (url.toString() == INDEX) return ApiResult.Success(index)
@@ -133,7 +137,7 @@ private class ComparisonPages(private val documents: List<ComparisonSource>, pri
         val sections = when (val result = documents[idx].read()) {
             is ApiResult.Success -> result.data
             is ApiResult.Failure -> {
-                readFailure = result
+                recordFailure(idx, result)
                 // Some readers attach transport diagnostics. Only a fixed code may enter the model conversation.
                 return ApiResult.Failure(result.code, result.retryable, "school_document_read_failed")
             }
@@ -156,8 +160,9 @@ private class ComparisonPages(private val documents: List<ComparisonSource>, pri
             }
         }
         if (passages.isEmpty()) {
-            return ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, false, "school_document_empty").also { readFailure = it }
+            return ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, false, "school_document_empty").also { recordFailure(idx, it) }
         }
+        failures.remove(idx)
 
         // The first read can surface a schedule deep in a syllabus. The model may open additional passages in original order.
         val selected = passages.sortedByDescending { it.score }.take(PASSAGES_PER_READ).sortedBy { it.order }
@@ -174,6 +179,11 @@ private class ComparisonPages(private val documents: List<ComparisonSource>, pri
                 RenderedLink(path, span + " · " + first.text.take(65))
             }
         return ApiResult.Success(observation(idx, selected, links))
+    }
+
+    private fun recordFailure(idx: Int, failure: ApiResult.Failure) {
+        failures.remove(idx)
+        failures[idx] = failure
     }
 
     private fun observation(idx: Int, passages: List<Passage>, links: List<RenderedLink>) = RenderedPage(buildString {
@@ -194,10 +204,18 @@ private class ComparisonPages(private val documents: List<ComparisonSource>, pri
             return null
         }
         val answer = result.stringValue("answer")?.takeIf { it.isNotBlank() && it.length <= 5_000 } ?: return null
+        // The model classifies its own answer; no attempt is made to infer this from the Korean text.
+        val paired = when (result.stringValue("deadline_status")) {
+            "changed", "conflict" -> true
+            "other" -> false
+            else -> return null
+        }
         val refs = result["evidence"] as? JsonArray ?: return null
         if (refs.size() !in 2..12) return null
         val sources = linkedSetOf<String>()
         val documentIds = mutableSetOf<Int>()
+        val previous = mutableSetOf<String>()
+        val new = mutableSetOf<String>()
         for (item in refs) {
             val citation = item as? JsonObject ?: return null
             val key = citation.stringValue("excerpt")?.trim()?.removeSurrounding("[", "]") ?: return null
@@ -209,16 +227,31 @@ private class ComparisonPages(private val documents: List<ComparisonSource>, pri
             if (start < 0) return null
             // A model may lowercase the start of a cited sentence. Always display the actual source wording.
             val exactQuote = excerpt.substring(start, start + quote.length)
+            val role = if (citation.has("deadline")) {
+                when (citation.stringValue("deadline")) {
+                    "previous" -> "기존 기한".also { previous += exactQuote.lowercase(Locale.ROOT) }
+                    "new" -> "변경·상충 기한".also { new += exactQuote.lowercase(Locale.ROOT) }
+                    else -> return null
+                }
+            } else null
             documentIds += entry.document
             val page = entry.passage.page?.let { " · " + it + "쪽" }.orEmpty()
-            sources += entry.label + page + " — “" + exactQuote + "”"
+            sources += entry.label + page + role?.let { " · $it" }.orEmpty() + " — “" + exactQuote + "”"
         }
         if (documentIds.size < 2) return null
-        return SchoolResearchResult(urls.replace(answer.trim(), "링크 생략"), sources.toList())
+        // A declared change or conflict needs both sides, each with its own wording. Whether the quotes really
+        // express the deadlines stays a reading task for the user; only the pairing is checked here.
+        if (paired) {
+            if (previous.isEmpty() || new.isEmpty() || (previous + new).size < 2) return null
+        } else if (previous.isNotEmpty() || new.isNotEmpty()) return null
+        val unread = failures.keys.joinToString("; ") { documents[it].label }
+        val notice = if (unread.isEmpty()) "" else "\n\n※ 열려고 했지만 읽지 못한 자료: " + unread +
+            "\n이 자료의 내용은 위 비교에 반영되지 않았습니다. 이 자료에 따라 달라질 수 있는 결론은 확정하지 않고 유보합니다."
+        return SchoolResearchResult(urls.replace(answer.trim(), "링크 생략") + notice, sources.toList())
     }
 
     fun insufficientEvidence(): ApiResult.Failure {
-        if (observed.values.distinctBy { it.document }.size < 2) readFailure?.let { return it }
+        if (observed.values.distinctBy { it.document }.size < 2) failures.values.lastOrNull()?.let { return it }
         return ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, false, "school_compare_no_evidence")
     }
 }
