@@ -16,10 +16,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -134,11 +133,23 @@ internal fun MoaMainScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (selectedAssignmentId == null && !isRegisteringTimetable && !isReviewingPendingChanges) {
+                BottomBar(
+                    selectedTab = selectedTab,
+                    onTabSelected = { tab ->
+                        selectedTab = tab
+                        if (tab != MoaTab.NOTES) {
+                            isAddingNote = false
+                            selectedFolderId = null
+                        }
+                    }
+                )
+            }
+        }
+    ) { barPadding ->
         PlannerPage(
             assignmentId = selectedAssignmentId,
             isReviewingPendingChanges = isReviewingPendingChanges,
@@ -156,6 +167,7 @@ internal fun MoaMainScreen(
             when (selectedTab) {
                 MoaTab.HOME -> {
                     HomeScreen(
+                        modifier = Modifier.padding(bottom = barPadding.calculateBottomPadding()),
                         isDemo = isDemo,
                         onSettingsClick = onAccount,
                         onOpenAi = onOpenAi,
@@ -282,23 +294,6 @@ internal fun MoaMainScreen(
                     }
                 }
             }
-        }
-
-        // Keep the navigation bar out of full-screen detail and editor routes.
-        if (selectedAssignmentId == null && !isRegisteringTimetable && !isReviewingPendingChanges) {
-            BottomBar(
-                selectedTab = selectedTab,
-                onTabSelected = { tab ->
-                    selectedTab = tab
-                    if (tab != MoaTab.NOTES) {
-                        isAddingNote = false
-                        selectedFolderId = null
-                    }
-                },
-                modifier = Modifier.align(
-                    Alignment.BottomCenter
-                )
-            )
         }
     }
 
