@@ -18,6 +18,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -32,6 +33,7 @@ dependencies {
     implementation(libs.androidx.activity)
     implementation(libs.kotlinx.coroutines.android)
     implementation(project(":contract"))
+    implementation(project(":backend"))
     implementation(project(":demo-data"))
     implementation("androidx.compose.material:material-icons-extended")
     // Compose BOM

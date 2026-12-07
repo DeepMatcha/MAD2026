@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.ui.weekly
 
+import org.deepmatcha.mad.contract.NoteKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,6 +93,7 @@ private fun CalendarItem.filterCategory(): WeeklyFilter = when (kind) {
 @Composable
 fun WeeklyScreen(
     onAssignmentClick: (String) -> Unit,
+    onLocalNoteClick: (String) -> Unit = {},
     onRegisterClick: () -> Unit,
     onClassClick: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -129,6 +131,11 @@ fun WeeklyScreen(
             range = DateRange(from = weekStart, to = weekEnd)
         )
     }.collectAsState(initial = emptyList())
+
+    val notes by remember(dependencies) {
+        dependencies.notes.observeNotes()
+    }.collectAsState(initial = emptyList())
+    val localNoteIds = notes.filter { it.kind == NoteKind.LOCAL }.map { it.id }.toSet()
 
     // 직접 등록한 수업까지 색이 겹치지 않게 하려면 시간표 항목도 알아야 한다
     val timetableEntries by remember(dependencies) {
@@ -345,6 +352,8 @@ fun WeeklyScreen(
                 courseOrder = courseOrder,
                 recenterRequest = recenterRequest,
                 onAssignmentClick = onAssignmentClick,
+                onLocalNoteClick = onLocalNoteClick,
+                localNoteIds = localNoteIds,
                 onClassClick = onClassClick,
                 modifier = Modifier
                     .weight(1f)

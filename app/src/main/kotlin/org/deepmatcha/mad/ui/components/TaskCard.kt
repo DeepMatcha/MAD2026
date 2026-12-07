@@ -8,7 +8,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,7 +41,8 @@ data class TaskUiModel(
     val dueTime: LocalTime? = null,
     val showDeadline: Boolean = false,
     val canComplete: Boolean = true,
-    val canOpen: Boolean = true
+    val canOpen: Boolean = true,
+    val canEdit: Boolean = false
 )
 
 @Composable
@@ -50,6 +53,7 @@ fun TaskCard(
     highlighted: Boolean = false,
     onTaskClick: (String) -> Unit = {},
     onToggleCompleted: (String, Boolean) -> Unit = { _, _ -> },
+    onEditClick: (String) -> Unit = {},
     headerTitle: String? = null,
     showCount: Boolean = true,
     faded: Boolean = false
@@ -135,7 +139,8 @@ fun TaskCard(
                 },
                 onToggleCompleted = { checked ->
                     onToggleCompleted(task.id, checked)
-                }
+                },
+                onEditClick = { onEditClick(task.id) }
             )
         }
 
@@ -148,7 +153,8 @@ private fun TaskCardRow(
     task: TaskUiModel,
     faded: Boolean,
     onTaskClick: () -> Unit,
-    onToggleCompleted: (Boolean) -> Unit
+    onToggleCompleted: (Boolean) -> Unit,
+    onEditClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -248,6 +254,19 @@ private fun TaskCardRow(
                     color = Color(0xFF9297A2),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (task.canEdit) {
+            IconButton(
+                onClick = onEditClick,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = "Edit note",
+                    tint = Color(0xFF9297A2),
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

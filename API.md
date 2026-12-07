@@ -95,14 +95,20 @@
 
 | Function | args | return | 역할 |
 |---|---|---|---|
-| `observeCalendar` | `range: DateRange, includeCompleted: Boolean? = null` | `Flow<List<CalendarItem>>` | 로컬 캘린더. null이면 앱 설정 적용 |
-| `getCalendarItem` | `itemId: String` | `ApiResult<CalendarItem>` | 일정 상세 |
+| `observeCalendar` | `range: DateRange, includeCompleted: Boolean? = null` | `Flow<List<CalendarItem>>` | 로컬 캘린더 + 날짜가 있는 사용자 `LOCAL` 노트의 읽기 전용 마감 투영. null이면 앱 설정 적용 |
+| `getCalendarItem` | `itemId: String` | `ApiResult<CalendarItem>` | 일정 상세 및 날짜가 있는 사용자 노트의 캘린더 투영 단건 조회 |
 | `createLocalEvent` | `input: LocalEventInput` | `ApiResult<CalendarItem>` | 사용자 생성 일정 |
 | `updateCalendarItem` | `itemId: String, patch: CalendarItemPatch` | `ApiResult<CalendarItem>` | 사용자 일정 수정 또는 원본 일정에 사용자 우선 override 생성. Google 수입 항목은 읽기 전용 |
 | `deleteLocalEvent` | `itemId: String` | `ApiResult<DeleteReceipt>` | 사용자 생성 일정 삭제. Google에 내보낸 앱 생성 일정은 연결된 원격 삭제도 큐잉 |
 | `observePendingChanges` | 없음 | `Flow<List<PendingChange>>` | 외부 날짜 변경 승인 대기 목록 |
 | `resolvePendingChange` | `changeId: String, approve: Boolean` | `ApiResult<Unit>` | 변경 승인/거부(거부 시 기존 표시값 유지) |
 | `observeWorkSummary` | `range: DateRange` | `Flow<WorkSummary>` | 해야 할 항목 수·완료 수 집계 |
+
+**사용자 노트의 캘린더 투영 (PR #9 후속):**
+- 날짜(`dateAt`)가 설정된 `NoteKind.LOCAL`만 `CalendarItem(id = note.id, kind = ASSIGNMENT, origin = USER, assignmentId = null)`로 *조회 시 투영*한다. 원본은 `NotesRepository`에만 저장하며 별도 `LocalEvent`를 생성하지 않는다.
+- 제목/본문/날짜/완료/숨김 상태는 원본 노트 값과 같다. 날짜 없는 노트, 학교 과제/공지로부터 유래한 Notes는 이 경로로 추가하지 않는다(학교 과제는 기존 캘린더 조회에 이미 포함됨).
+- `getCalendarItem(note.id)`는 같은 투영을 반환한다. `updateCalendarItem`/`deleteLocalEvent`로 사용자 노트를 수정·삭제할 수 없으며, 반드시 `updateLocalNote`/`deleteLocalNote`/`setNoteCompleted`를 사용한다.
+- `observeCalendar`의 `range`와 `includeCompleted` 필터는 사용자 노트에도 동일하게 적용한다. Home 화면은 노트/과제/개인 일정 모두 같은 범위를 조회하며, 반복 시간표 전개를 제한하기 위해 범위가 유한하다.
 
 ### 2.3 직접 등록 시간표 (11/18 회의 확정)
 
@@ -146,7 +152,7 @@
 - `LOCAL`은 사용자가 직접 입력한 메모다. 날짜가 없는 메모도 생성 가능하다. 기본 학교 폴더를 선택하면 `courseId`와 `folderId`를 함께 연결하고, 직접 생성한 폴더를 선택하면 `courseId = null`, `folderId`만 설정할 수 있다. `folderId`가 명시되면 해당 폴더의 과목 연결 정보를 우선하여 `courseId`를 정규화한다. 둘 다 없으면 All Notes에서만 조회된다.
 - 학교 과목이 새로 수집되면 기본 Notes 폴더를 과목명으로 자동 생성/추천한다. 사용자가 폴더를 재명명하면 `displayName` override를 로컬에 저장하여 이후 과목명 갱신·재동기화에도 유지한다. 원본 과목명은 `Course.name` / `courseName`으로 별도 유지한다.
 - 목록은 날짜가 있는 항목을 날짜 오름차순으로 묶고, 날짜 없는 항목은 마지막 **No Dates** 그룹에 표시할 수 있도록 한다. `D-1` 등 상대 날짜 문자열, 과목별 카드 스타일, 탭 라벨은 프론트가 계산·표시한다.
-- Notes 항목은 그 자체로 캘린더 일정이 아니다. `dateAt`은 선택적 표시/분류 날짜이며, **날짜 없는 Notes를 임의로 `CalendarItem.startAt`에 끼워 맞추지 않는다.** 사용자가 별도의 일정을 만들 때는 기존 `createLocalEvent` 사용.
+- Notes는 캘린더에 별도 일정으로 저장되지 않는다. 단, `LOCAL` 노트에 `dateAt`이 있으면 Home/Weekly 조회를 위해 읽기 전용 `CalendarItem`으로 투영할 수 있다. **날짜 없는 Notes는 캘린더에 투영하지 않는다.** 별도 일정을 생성하려면 기존 `createLocalEvent` 사용.
 - 학교 원본이 실제로 삭제되면 해당 원본에 연결된 Notes 표시도 제거한다. 사용자 직접 작성 메모는 학교 원본과 별개로 보존한다. 별도 History는 만들지 않는다.
 
 ### 2.5 연결·인증

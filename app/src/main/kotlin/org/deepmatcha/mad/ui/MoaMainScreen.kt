@@ -1,4 +1,13 @@
 package org.deepmatcha.mad.ui
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import org.deepmatcha.mad.ui.notes.LocalNoteActionsDialog
+import org.deepmatcha.mad.contract.NoteKind
+import org.deepmatcha.mad.contract.ApiResult
+import org.deepmatcha.mad.MadApplication
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -14,6 +23,7 @@ import org.deepmatcha.mad.contract.NoteItem
 import org.deepmatcha.mad.ui.components.BottomBar
 import org.deepmatcha.mad.ui.components.MoaTab
 import org.deepmatcha.mad.ui.home.HomeScreen
+import org.deepmatcha.mad.ui.summary.SummaryScreen
 import org.deepmatcha.mad.ui.notes.FolderNotesScreen
 import org.deepmatcha.mad.ui.notes.NoteEditorScreen
 import org.deepmatcha.mad.ui.notes.NotesScreen
@@ -21,9 +31,15 @@ import org.deepmatcha.mad.ui.notes.NotesTab
 import org.deepmatcha.mad.ui.tasks.TaskDetailScreen
 import org.deepmatcha.mad.ui.weekly.TimetableRegisterScreen
 import org.deepmatcha.mad.ui.weekly.WeeklyScreen
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun MoaMainScreen() {
+    val context = LocalContext.current
+    val dependencies = remember(context.applicationContext) {
+        (context.applicationContext as MadApplication).dependencies
+    }
+    val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable {
         mutableStateOf(MoaTab.HOME)
     }
@@ -39,6 +55,9 @@ fun MoaMainScreen() {
     var selectedAssignmentId by rememberSaveable {
         mutableStateOf<String?>(null)
     }
+    // Home entry into the shared on-device summary screen.
+    var isShowingSummary by rememberSaveable { mutableStateOf(false) }
+
     // 노트 추가 화면 상태
     var isAddingNote by rememberSaveable {
         mutableStateOf(false)
@@ -50,6 +69,15 @@ fun MoaMainScreen() {
 
     var previewNote by remember {
         mutableStateOf<NoteItem?>(null)
+    }
+    var editingPreviewNote by remember { mutableStateOf<NoteItem?>(null) }
+    val openLocalNote: (String) -> Unit = { id ->
+        scope.launch {
+            when (val result = dependencies.notes.getNote(id)) {
+                is ApiResult.Success -> previewNote = result.data
+                is ApiResult.Failure -> Unit
+            }
+        }
     }
 
     // 시간표 등록 화면 상태
@@ -63,12 +91,15 @@ fun MoaMainScreen() {
 
     // 시스템 뒤로 가기
     BackHandler(
-        enabled = selectedAssignmentId != null ||
+        enabled = isShowingSummary || selectedAssignmentId != null ||
                 isRegisteringTimetable ||
                 isAddingNote ||
                 selectedFolderId != null
     ) {
         when {
+            isShowingSummary -> {
+                isShowingSummary = false
+            }
             selectedAssignmentId != null -> {
                 selectedAssignmentId = null
             }
@@ -95,12 +126,17 @@ fun MoaMainScreen() {
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            when (selectedTab) {
+            if (isShowingSummary) {
+                SummaryScreen(onBack = { isShowingSummary = false })
+            } else {
+                when (selectedTab) {
                 MoaTab.HOME -> {
                     HomeScreen(
                         onTaskClick = { assignmentId ->
                             selectedAssignmentId = assignmentId
-                        }
+                        },
+                        onLocalNoteClick = openLocalNote,
+                        onSummaryClick = { isShowingSummary = true }
                     )
                 }
 
@@ -118,6 +154,7 @@ fun MoaMainScreen() {
                             onAssignmentClick = { assignmentId ->
                                 selectedAssignmentId = assignmentId
                             },
+                            onLocalNoteClick = openLocalNote,
                             onRegisterClick = {
                                 editingTimetableEntryId = null
                                 isRegisteringTimetable = true
@@ -206,6 +243,7 @@ fun MoaMainScreen() {
                     }
                 }
             }
+            }
 
             // 기존 과제 상세 화면
             selectedAssignmentId?.let { assignmentId ->
@@ -220,7 +258,7 @@ fun MoaMainScreen() {
 
         // 노트 추가 화면에서는 BottomBar 유지
         // 과제 상세와 시간표 등록 화면에서는 숨김
-        if (selectedAssignmentId == null && !isRegisteringTimetable) {
+        if (!isShowingSummary && selectedAssignmentId == null && !isRegisteringTimetable) {
             BottomBar(
                 selectedTab = selectedTab,
                 onTabSelected = { tab ->
@@ -235,6 +273,10 @@ fun MoaMainScreen() {
                 )
             )
         }
+    }
+
+    editingPreviewNote?.let { editing ->
+        LocalNoteActionsDialog(note = editing, onDismiss = { editingPreviewNote = null })
     }
 
     // 일반 메모 내용 보기
@@ -256,12 +298,20 @@ fun MoaMainScreen() {
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        previewNote = null
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (note.kind == NoteKind.LOCAL) {
+                        TextButton(onClick = {
+                            editingPreviewNote = note
+                            previewNote = null
+                        }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = null)
+                            Spacer(Modifier.width(5.dp))
+                            Text("Edit")
+                        }
                     }
-                ) {
-                    Text("닫기")
+                    TextButton(onClick = { previewNote = null }) {
+                        Text("Close")
+                    }
                 }
             }
         )
