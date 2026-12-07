@@ -5,17 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -24,11 +23,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.contract.ApiResult
+import org.deepmatcha.mad.contract.AppSettings
 import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.CalendarItemPatch
 import org.deepmatcha.mad.contract.CalendarKind
@@ -41,6 +42,7 @@ import org.deepmatcha.mad.ui.calendar.formatEventSubtitle
 import org.deepmatcha.mad.ui.components.Calendar
 import org.deepmatcha.mad.ui.components.TaskCard
 import org.deepmatcha.mad.ui.components.TaskUiModel
+import org.deepmatcha.mad.ui.settings.filterCompletedCalendarItems
 import org.deepmatcha.mad.ui.theme.MoaBlue
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.LocalDate
@@ -111,6 +113,10 @@ fun HomeScreen(
         dependencies.calendar.observeWorkSummary(summaryRange)
     }.collectAsState(initial = WorkSummary(0, 0, 0, 0))
 
+    val appSettings by remember(dependencies) {
+        dependencies.settings.observeSettings()
+    }.collectAsState(initial = AppSettings())
+
     val pendingChanges by remember(dependencies) {
         dependencies.calendar.observePendingChanges()
     }.collectAsState(initial = emptyList())
@@ -127,7 +133,10 @@ fun HomeScreen(
     val localNoteIds = localNotesById.keys
     val folderNames = folders.associate { it.folderId to it.displayName }
     val courseNames = courses.associate { it.id to it.name }
-    val homeItems = calendarItems.filter { it.kind != CalendarKind.CLASS && !it.hidden }
+    val homeItems = filterCompletedCalendarItems(
+        items = calendarItems.filter { it.kind != CalendarKind.CLASS && !it.hidden },
+        showCompleted = appSettings.showCompletedItems
+    )
 
     val markedDates = homeItems.map {
         it.startAt.date
@@ -185,27 +194,32 @@ fun HomeScreen(
                         .weight(1f)
                         .padding(
                             top = 20.dp,
-                            bottom = 20.dp
+                            bottom = 20.dp,
+                            end = 8.dp
                         ),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "Hi, $userName!",
                         color = Color(0xFF171923),
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Text(
                         text = "Here's your day at a glance",
                         color = Color(0xFF9297A2),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -237,6 +251,21 @@ fun HomeScreen(
                             contentDescription = "Open AI summary",
                             tint = Color(0xFF4F73B5),
                             modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onSettingsClick,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFEEF3FA))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "Open settings",
+                            tint = Color(0xFF4F73B5),
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.MadApplication
+import org.deepmatcha.mad.contract.AppSettings
 import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.CalendarItemPatch
 import org.deepmatcha.mad.contract.CalendarKind
@@ -38,6 +39,7 @@ import org.deepmatcha.mad.contract.PatchField
 import org.deepmatcha.mad.ui.calendar.formatEventSubtitle
 import org.deepmatcha.mad.ui.components.TaskCard
 import org.deepmatcha.mad.ui.components.TaskUiModel
+import org.deepmatcha.mad.ui.settings.filterCompletedCalendarItems
 import java.time.LocalDate
 
 /** Weekly 상단의 보기 전환 */
@@ -113,6 +115,10 @@ fun WeeklyTaskList(
     }
     val scope = rememberCoroutineScope()
 
+    val appSettings by remember(dependencies) {
+        dependencies.settings.observeSettings()
+    }.collectAsState(initial = AppSettings())
+
     val notes by remember(dependencies) {
         dependencies.notes.observeNotes()
     }.collectAsState(initial = emptyList())
@@ -124,9 +130,12 @@ fun WeeklyTaskList(
     val folderNames = folders.associate { it.folderId to it.displayName }
     val courseNames = courses.associate { it.id to it.name }
 
-    val tasks = items.filter {
-        it.kind != CalendarKind.CLASS && it.kind != CalendarKind.LECTURE
-    }
+    val tasks = filterCompletedCalendarItems(
+        items = items.filter {
+            it.kind != CalendarKind.CLASS && it.kind != CalendarKind.LECTURE
+        },
+        showCompleted = appSettings.showCompletedItems
+    )
     val byDay = tasks.groupBy { maxOf(it.startAt.date, weekStart) }
         .toSortedMap()
 

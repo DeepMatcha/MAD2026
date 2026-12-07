@@ -594,7 +594,7 @@ fun FolderNotesScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = formatFolderNoteDate(date) +
+                            text = (formatNoteDateTime(note.dateAt) ?: "No date") +
                                 (if (isOverdueNote) " · Past due" else ""),
                             modifier = Modifier.padding(
                                 start = 4.dp,
@@ -671,6 +671,7 @@ fun FolderNotesScreen(
                         date = date,
                         faded = isOverdueNote,
                         headerTitle = if (isOverdueNote) "Past due" else null,
+                        headerDateText = formatNoteDateTime(note.dateAt),
                         tasks = listOf(
                             note.toTaskUiModel().copy(canEdit = note.kind == NoteKind.LOCAL)
                         ),
