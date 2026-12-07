@@ -14,7 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -84,9 +87,19 @@ private fun SchoolLoginGate(dependencies: MadDependencies) {
         }
     }.collectAsState(initial = null)
 
-    when (schoolConnected) {
+    // "Continue with demo data"로 들어온 경우. 토큰 없이 예시 데이터로 둘러본다.
+    // 앱을 완전히 종료하면 다시 로그인 화면부터 시작한다
+    var demoMode by rememberSaveable { mutableStateOf(false) }
+
+    when (if (demoMode) true else schoolConnected) {
         true -> MoaMainScreen()
-        false -> LoginScreen(onLoggedIn = {})
+
+        // 로그인에 성공하면 연결 상태가 바뀌어 메인 화면으로 넘어간다
+        false -> LoginScreen(
+            onLoggedIn = {},
+            onContinueDemo = { demoMode = true }
+        )
+
         null -> Box(
             modifier = Modifier
                 .fillMaxSize()
