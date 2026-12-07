@@ -59,7 +59,7 @@ private fun getDeadlineLabel(
 
         days < 0 -> "D+${-days}"
 
-        dueTime == null -> "오늘"
+        dueTime == null -> "Today"
 
         else -> {
             val minutes = Duration.between(
@@ -68,7 +68,7 @@ private fun getDeadlineLabel(
             ).toMinutes()
 
             when {
-                minutes <= 0 -> "마감"
+                minutes <= 0 -> "Due"
                 minutes < 60 -> "-${minutes}m"
                 else -> "-${(minutes + 59) / 60}h"
             }

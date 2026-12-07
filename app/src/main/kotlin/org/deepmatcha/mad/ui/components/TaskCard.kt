@@ -122,7 +122,7 @@ fun TaskCard(
 
             if (showCount) {
                 Text(
-                    text = "${tasks.size} tasks",
+                    text = if (tasks.size == 1) "1 task" else "${tasks.size} tasks",
                     fontSize = 11.sp,
                     color = if (faded) Color(0xFFB9BEC6) else Color(0xFF9297A2)
                 )

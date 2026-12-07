@@ -2,11 +2,17 @@ package org.deepmatcha.mad.ui
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
+import org.deepmatcha.mad.ui.calendar.CalendarEventDetailDialog
+import org.deepmatcha.mad.ui.calendar.LocalEventEditorDialog
+import org.deepmatcha.mad.ui.calendar.PendingChangesScreen
 import org.deepmatcha.mad.ui.notes.LocalNoteActionsDialog
+import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.NoteKind
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.MadApplication
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -88,10 +94,19 @@ fun MoaMainScreen() {
     var editingTimetableEntryId by rememberSaveable {
         mutableStateOf<String?>(null)
     }
+    // 학교 일정 날짜 변경 검토 화면 상태
+    var isReviewingPendingChanges by rememberSaveable {
+        mutableStateOf(false)
+    }
+    // 일회성 개인 일정 상세 / 추가 / 수정 다이얼로그 상태
+    var selectedCalendarEvent by remember { mutableStateOf<CalendarItem?>(null) }
+    var editingCalendarEvent by remember { mutableStateOf<CalendarItem?>(null) }
+    var creatingEventDate by remember { mutableStateOf<LocalDate?>(null) }
 
     // 시스템 뒤로 가기
     BackHandler(
         enabled = isShowingSummary || selectedAssignmentId != null ||
+                isReviewingPendingChanges ||
                 isRegisteringTimetable ||
                 isAddingNote ||
                 selectedFolderId != null
@@ -102,6 +117,9 @@ fun MoaMainScreen() {
             }
             selectedAssignmentId != null -> {
                 selectedAssignmentId = null
+            }
+            isReviewingPendingChanges -> {
+                isReviewingPendingChanges = false
             }
             isRegisteringTimetable -> {
                 isRegisteringTimetable = false
@@ -136,6 +154,15 @@ fun MoaMainScreen() {
                             selectedAssignmentId = assignmentId
                         },
                         onLocalNoteClick = openLocalNote,
+                        onEventClick = { event ->
+                            selectedCalendarEvent = event
+                        },
+                        onAddEventClick = { date ->
+                            creatingEventDate = date
+                        },
+                        onPendingChangesClick = {
+                            isReviewingPendingChanges = true
+                        },
                         onSummaryClick = { isShowingSummary = true }
                     )
                 }
@@ -155,6 +182,15 @@ fun MoaMainScreen() {
                                 selectedAssignmentId = assignmentId
                             },
                             onLocalNoteClick = openLocalNote,
+                            onEventClick = { event ->
+                                selectedCalendarEvent = event
+                            },
+                            onAddEventClick = { date ->
+                                creatingEventDate = date
+                            },
+                            onPendingChangesClick = {
+                                isReviewingPendingChanges = true
+                            },
                             onRegisterClick = {
                                 editingTimetableEntryId = null
                                 isRegisteringTimetable = true
@@ -245,6 +281,16 @@ fun MoaMainScreen() {
             }
             }
 
+            // 학교 일정 날짜 변경 승인·거절 화면
+            if (isReviewingPendingChanges) {
+                PendingChangesScreen(
+                    onBack = { isReviewingPendingChanges = false },
+                    onOpenAssignment = { assignmentId ->
+                        selectedAssignmentId = assignmentId
+                    }
+                )
+            }
+
             // 기존 과제 상세 화면
             selectedAssignmentId?.let { assignmentId ->
                 TaskDetailScreen(
@@ -257,8 +303,8 @@ fun MoaMainScreen() {
         }
 
         // 노트 추가 화면에서는 BottomBar 유지
-        // 과제 상세와 시간표 등록 화면에서는 숨김
-        if (!isShowingSummary && selectedAssignmentId == null && !isRegisteringTimetable) {
+        // 과제 상세, 날짜 변경 검토, 시간표 등록, AI 요약 화면에서는 숨김
+        if (!isShowingSummary && selectedAssignmentId == null && !isRegisteringTimetable && !isReviewingPendingChanges) {
             BottomBar(
                 selectedTab = selectedTab,
                 onTabSelected = { tab ->
@@ -273,6 +319,37 @@ fun MoaMainScreen() {
                 )
             )
         }
+    }
+
+    selectedCalendarEvent?.let { event ->
+        CalendarEventDetailDialog(
+            item = event,
+            dependencies = dependencies,
+            onDismiss = { selectedCalendarEvent = null },
+            onEdit = {
+                editingCalendarEvent = event
+                selectedCalendarEvent = null
+            },
+            onDeleted = { selectedCalendarEvent = null }
+        )
+    }
+
+    if (creatingEventDate != null || editingCalendarEvent != null) {
+        LocalEventEditorDialog(
+            initialDate = creatingEventDate
+                ?: editingCalendarEvent?.startAt?.date
+                ?: LocalDate.now(ZoneId.of("Asia/Seoul")),
+            existingItem = editingCalendarEvent,
+            dependencies = dependencies,
+            onDismiss = {
+                creatingEventDate = null
+                editingCalendarEvent = null
+            },
+            onSaved = {
+                creatingEventDate = null
+                editingCalendarEvent = null
+            }
+        )
     }
 
     editingPreviewNote?.let { editing ->
@@ -294,7 +371,7 @@ fun MoaMainScreen() {
                 Text(
                     note.body
                         ?.takeIf { it.isNotBlank() }
-                        ?: "작성된 내용이 없어요."
+                        ?: "No content yet."
                 )
             },
             confirmButton = {
