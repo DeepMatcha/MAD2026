@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.ui.notes
 
+import android.app.TimePickerDialog
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -47,6 +49,7 @@ import org.deepmatcha.mad.ui.theme.MoaBlue
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -99,6 +102,10 @@ fun NoteEditorScreen(
         mutableStateOf<Long?>(null)
     }
 
+    var selectedTimeMinutes by rememberSaveable {
+        mutableStateOf<Int?>(null)
+    }
+
     var visibleMonthEpochDay by rememberSaveable {
         mutableLongStateOf(
             today.withDayOfMonth(1).toEpochDay()
@@ -142,6 +149,11 @@ fun NoteEditorScreen(
         LocalDate.ofEpochDay(it)
     }
 
+    val selectedTime = resolveEffectiveNoteTime(
+        date = selectedDate,
+        time = selectedTimeMinutes?.let { LocalTime.of(it / 60, it % 60) }
+    )
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -162,7 +174,7 @@ fun NoteEditorScreen(
             IconButton(onClick = onBackClick) {
                 Icon(
                     imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "뒤로 가기",
+                    contentDescription = "Back",
                     tint = EditorText,
                     modifier = Modifier.size(27.dp)
                 )
@@ -238,7 +250,7 @@ fun NoteEditorScreen(
 
                         Text(
                             text = selectedFolder?.displayName
-                                ?: "User File",
+                                ?: "Unsorted",
                             modifier = Modifier.weight(1f),
                             color = EditorGray,
                             fontSize = 14.sp,
@@ -253,7 +265,7 @@ fun NoteEditorScreen(
                             } else {
                                 Icons.Default.KeyboardArrowDown
                             },
-                            contentDescription = "폴더 선택",
+                            contentDescription = "Choose folder",
                             tint = EditorText
                         )
                     }
@@ -265,7 +277,7 @@ fun NoteEditorScreen(
                                 .verticalScroll(rememberScrollState())
                         ) {
                             FolderOption(
-                                label = "Just Notes",
+                                label = "Unsorted",
                                 selected = selectedFolderId == null,
                                 onClick = {
                                     selectedFolderId = null
@@ -325,12 +337,7 @@ fun NoteEditorScreen(
                         Spacer(Modifier.width(12.dp))
 
                         Text(
-                            text = selectedDate?.format(
-                                DateTimeFormatter.ofPattern(
-                                    "EEE, MMM d",
-                                    Locale.ENGLISH
-                                )
-                            ) ?: "No date",
+                            text = formatNoteEditorDateTime(selectedDate, selectedTime),
                             modifier = Modifier.weight(1f),
                             color = EditorGray,
                             fontSize = 14.sp,
@@ -343,7 +350,7 @@ fun NoteEditorScreen(
                             } else {
                                 Icons.Default.KeyboardArrowDown
                             },
-                            contentDescription = "날짜 선택",
+                            contentDescription = "Choose date",
                             tint = EditorText
                         )
                     }
@@ -374,6 +381,7 @@ fun NoteEditorScreen(
                                         )
                                         .clickable {
                                             selectedDateEpochDay = null
+                                            selectedTimeMinutes = null
                                             isDateExpanded = false
                                         }
                                         .padding(horizontal = 14.dp),
@@ -388,7 +396,7 @@ fun NoteEditorScreen(
                                     )
 
                                     Text(
-                                        text = "날짜 선택 해제",
+                                        text = "Clear date",
                                         color = MoaBlue,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -424,6 +432,64 @@ fun NoteEditorScreen(
                                 isDateExpanded = false
                             }
                         )
+                    }
+                }
+            }
+
+            if (selectedDate != null) {
+                Spacer(Modifier.height(12.dp))
+
+                EditorFieldCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val initial = selectedTime ?: LocalTime.of(14, 0)
+                                TimePickerDialog(
+                                    context,
+                                    { _, hour, minute ->
+                                        selectedTimeMinutes = hour * 60 + minute
+                                    },
+                                    initial.hour,
+                                    initial.minute,
+                                    true
+                                ).show()
+                            }
+                            .padding(
+                                horizontal = 16.dp,
+                                vertical = 14.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = if (selectedTime != null) MoaBlue else Color(0xFF777777),
+                            modifier = Modifier.size(23.dp)
+                        )
+
+                        Spacer(Modifier.width(12.dp))
+
+                        Text(
+                            text = selectedTime?.format(NoteTimeFormat) ?: "Add time",
+                            modifier = Modifier.weight(1f),
+                            color = if (selectedTime != null) EditorText else EditorGray,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        if (selectedTime != null) {
+                            Text(
+                                text = "Clear",
+                                color = EditorGray,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { selectedTimeMinutes = null }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -491,12 +557,12 @@ fun NoteEditorScreen(
             onClick = {
                 when {
                     title.isBlank() -> {
-                        errorMessage = "제목을 입력해 주세요."
+                        errorMessage = "Enter a title."
                     }
 
                     selectedFolderId != null &&
                             selectedFolder == null -> {
-                        errorMessage = "폴더 정보를 불러오고 있어요."
+                        errorMessage = "Loading folders…"
                     }
 
                     !isSaving -> {
@@ -514,7 +580,7 @@ fun NoteEditorScreen(
                                     dateAt = selectedDate?.let {
                                         KstMoment(
                                             date = it,
-                                            time = null
+                                            time = selectedTime
                                         )
                                     }
                                 )
@@ -531,12 +597,12 @@ fun NoteEditorScreen(
 
                                     is ApiResult.Failure -> {
                                         errorMessage =
-                                            "노트를 저장하지 못했어요."
+                                            "Couldn't save the note."
                                     }
                                 }
                             } catch (e: Exception) {
                                 errorMessage =
-                                    "노트를 저장하지 못했어요."
+                                    "Couldn't save the note."
                             } finally {
                                 isSaving = false
                             }
@@ -656,8 +722,8 @@ private fun NoteInlineCalendar(
             Text(
                 text = firstDay.format(
                     DateTimeFormatter.ofPattern(
-                        "yyyy년 M월",
-                        Locale.KOREAN
+                        "MMMM yyyy",
+                        Locale.ENGLISH
                     )
                 ),
                 modifier = Modifier.weight(1f),
@@ -672,7 +738,7 @@ private fun NoteInlineCalendar(
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowLeft,
-                    contentDescription = "이전 달"
+                    contentDescription = "Previous month"
                 )
             }
 
@@ -682,7 +748,7 @@ private fun NoteInlineCalendar(
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowRight,
-                    contentDescription = "다음 달"
+                    contentDescription = "Next month"
                 )
             }
         }

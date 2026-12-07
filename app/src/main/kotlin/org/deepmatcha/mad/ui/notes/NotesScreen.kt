@@ -278,12 +278,12 @@ fun NotesScreen(
 
                             is ApiResult.Failure -> {
                                 errorMessage =
-                                    "완료 상태를 변경하지 못했어요."
+                                    "Couldn't update the completion status."
                             }
                         }
                     } catch (e: Exception) {
                         errorMessage =
-                            "완료 상태를 변경하지 못했어요."
+                            "Couldn't update the completion status."
                     }
                 }
             }
@@ -297,7 +297,7 @@ fun NotesScreen(
 
         when {
             name.isBlank() -> {
-                folderError = "폴더 이름을 입력해 주세요."
+                folderError = "Enter a folder name."
             }
 
             !isCreatingFolder -> {
@@ -318,12 +318,12 @@ fun NotesScreen(
 
                             is ApiResult.Failure -> {
                                 folderError =
-                                    "폴더를 생성하지 못했어요."
+                                    "Couldn't create the folder."
                             }
                         }
                     } catch (e: Exception) {
                         folderError =
-                            "폴더를 생성하지 못했어요."
+                            "Couldn't create the folder."
                     } finally {
                         isCreatingFolder = false
                     }
@@ -411,13 +411,13 @@ fun NotesScreen(
                     imageVector = Icons.Outlined.Delete,
                     contentDescription =
                         if (isDeleteMode) {
-                            "삭제 모드 종료"
+                            "Exit delete mode"
                         } else if (
                             selectedTab == NotesTab.COURSES
                         ) {
-                            "폴더 삭제"
+                            "Delete folders"
                         } else {
-                            "노트 삭제"
+                            "Delete notes"
                         },
                     tint = if (isDeleteMode) {
                         MoaRed
@@ -453,9 +453,9 @@ fun NotesScreen(
                     imageVector = Icons.Default.Add,
                     contentDescription =
                         if (selectedTab == NotesTab.COURSES) {
-                            "새 폴더 만들기"
+                            "New folder"
                         } else {
-                            "노트 추가"
+                            "Add note"
                         },
                     modifier = Modifier.size(27.dp),
                     tint = NotesText
@@ -478,7 +478,7 @@ fun NotesScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${selectedIds.size}개 선택",
+                    text = "${selectedIds.size} selected",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MoaBlue
@@ -519,9 +519,9 @@ fun NotesScreen(
                                 availableIds.isNotEmpty() &&
                                 selectedIds.size == availableIds.size
                             ) {
-                                "선택 해제"
+                                "Deselect all"
                             } else {
-                                "전체 선택"
+                                "Select all"
                             },
                         fontSize = 12.sp,
                         color = MoaBlue
@@ -547,7 +547,7 @@ fun NotesScreen(
                     )
                 ) {
                     Text(
-                        text = "선택 삭제",
+                        text = "Delete selected",
                         fontSize = 12.sp
                     )
                 }
@@ -695,7 +695,7 @@ fun NotesScreen(
                                 it.folderId == note.folderId
                             }
                             ?.displayName
-                            ?: "User Notes"
+                            ?: "Unsorted"
 
                         val canDelete =
                             note.id in deletableNoteIds
@@ -732,6 +732,7 @@ fun NotesScreen(
                             TaskCard(
                                 date = note.dateAt?.date,
                                 headerTitle = folderName,
+                                headerDateText = formatNoteDateTime(note.dateAt),
                                 showCount = false,
                                 modifier = Modifier.weight(1f),
                                 faded = note.isNoteOverdue(nowKst),
@@ -828,7 +829,7 @@ fun NotesScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "닫기",
+                            contentDescription = "Close",
                             tint = NotesGray,
                             modifier = Modifier.size(17.dp)
                         )
@@ -1213,7 +1214,7 @@ private fun NotesFolderCard(
 
             if (folder.courseId != null) {
                 Text(
-                    text = "학교 연동",
+                    text = "School sync",
                     color = NotesGray,
                     fontSize = 9.sp,
                     maxLines = 1
@@ -1230,9 +1231,9 @@ private fun NotesFolderCard(
                         },
                     contentDescription =
                         if (selected) {
-                            "선택됨"
+                            "Selected"
                         } else {
-                            "선택 안 됨"
+                            "Not selected"
                         },
                     tint = if (selected) {
                         MoaBlue
@@ -1256,7 +1257,7 @@ internal fun NoteItem.toTaskUiModel(): TaskUiModel {
         subtitle = body
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?: "내용 없음",
+            ?: "No content",
         completed = completed,
         dueDate = dateAt?.date,
         dueTime = dateAt?.time,

@@ -111,7 +111,7 @@ fun FolderNotesScreen(
 
     val folderName = folders.firstOrNull {
         it.folderId == folderId
-    }?.displayName ?: "폴더"
+    }?.displayName ?: "Folder"
 
     // 삭제 선택 모드
     var isDeleteMode by rememberSaveable(folderId) {
@@ -228,12 +228,12 @@ fun FolderNotesScreen(
 
                             is ApiResult.Failure -> {
                                 errorMessage =
-                                    "완료 상태를 변경하지 못했어요."
+                                    "Couldn't update the completion status."
                             }
                         }
                     } catch (e: Exception) {
                         errorMessage =
-                            "완료 상태를 변경하지 못했어요."
+                            "Couldn't update the completion status."
                     }
                 }
             }
@@ -277,9 +277,9 @@ fun FolderNotesScreen(
                     Icon(
                         imageVector = Icons.Outlined.Delete,
                         contentDescription = if (isDeleteMode) {
-                            "삭제 선택 모드 종료"
+                            "Exit selection mode"
                         } else {
-                            "삭제할 노트 선택"
+                            "Select notes to delete"
                         },
                         modifier = Modifier.size(24.dp),
                         tint = if (isDeleteMode) {
@@ -299,7 +299,7 @@ fun FolderNotesScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "노트 추가",
+                        contentDescription = "Add note",
                         modifier = Modifier.size(27.dp),
                         tint = NoteText
                     )
@@ -331,7 +331,7 @@ fun FolderNotesScreen(
             ) {
                 Icon(
                     imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "뒤로 가기",
+                    contentDescription = "Back",
                     tint = NoteText
                 )
             }
@@ -373,7 +373,7 @@ fun FolderNotesScreen(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Edit,
-                    contentDescription = "폴더 이름 변경",
+                    contentDescription = "Rename folder",
                     modifier = Modifier.size(19.dp),
                     tint = NoteGray
                 )
@@ -383,7 +383,7 @@ fun FolderNotesScreen(
 
         if (folders.any { it.folderId == folderId && it.courseId != null }) {
             Text(
-                text = "학교 연동 폴더는 이름 변경만 가능하며 삭제할 수 없어요.",
+                text = "School-synced folders can be renamed but not deleted.",
                 color = NoteGray,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(start = 26.dp, end = 24.dp, bottom = 12.dp)
@@ -403,7 +403,7 @@ fun FolderNotesScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${selectedNoteIds.size}개 선택",
+                    text = "${selectedNoteIds.size} selected",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MoaBlue
@@ -431,9 +431,9 @@ fun FolderNotesScreen(
                             visibleEditableNoteIds.size &&
                             visibleEditableNoteIds.isNotEmpty()
                         ) {
-                            "선택 해제"
+                            "Deselect all"
                         } else {
-                            "전체 선택"
+                            "Select all"
                         },
                         fontSize = 12.sp,
                         color = MoaBlue
@@ -458,7 +458,7 @@ fun FolderNotesScreen(
                     modifier = Modifier.height(40.dp)
                 ) {
                     Text(
-                        text = "선택 삭제",
+                        text = "Delete selected",
                         fontSize = 12.sp,
                         color = if (selectedNoteIds.isNotEmpty()) {
                             Color.White
@@ -594,8 +594,8 @@ fun FolderNotesScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = formatFolderNoteDate(date) +
-                                (if (isOverdueNote) " · 지난 기한" else ""),
+                            text = (formatNoteDateTime(note.dateAt) ?: "No date") +
+                                (if (isOverdueNote) " · Past due" else ""),
                             modifier = Modifier.padding(
                                 start = 4.dp,
                                 bottom = 6.dp
@@ -653,9 +653,9 @@ fun FolderNotesScreen(
                                 Text(
                                     text = if (canDelete) {
                                         note.body?.takeIf { it.isNotBlank() }
-                                            ?: "내용 없음"
+                                            ?: "No content"
                                     } else {
-                                        "학교 연동 항목 · 삭제 불가"
+                                        "Synced from school · Can't be deleted"
                                     },
                                     fontSize = 11.sp,
                                     color = if (isOverdueNote) Color(0xFFBBC0C8) else NoteGray,
@@ -670,7 +670,8 @@ fun FolderNotesScreen(
                     TaskCard(
                         date = date,
                         faded = isOverdueNote,
-                        headerTitle = if (isOverdueNote) "지난 기한" else null,
+                        headerTitle = if (isOverdueNote) "Past due" else null,
+                        headerDateText = formatNoteDateTime(note.dateAt),
                         tasks = listOf(
                             note.toTaskUiModel().copy(canEdit = note.kind == NoteKind.LOCAL)
                         ),
@@ -712,7 +713,7 @@ fun FolderNotesScreen(
             val name = newFolderName.trim()
 
             if (name.isBlank()) {
-                dialogError = "폴더 이름을 입력해 주세요."
+                dialogError = "Enter a folder name."
             } else if (!isBusy) {
                 scope.launch {
                     isBusy = true
@@ -732,12 +733,12 @@ fun FolderNotesScreen(
 
                             is ApiResult.Failure -> {
                                 dialogError =
-                                    "이름을 변경하지 못했어요."
+                                    "Couldn't rename the folder."
                             }
                         }
                     } catch (e: Exception) {
                         dialogError =
-                            "이름을 변경하지 못했어요."
+                            "Couldn't rename the folder."
                     } finally {
                         isBusy = false
                     }
@@ -782,7 +783,7 @@ fun FolderNotesScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "닫기",
+                            contentDescription = "Close",
                             tint = NoteGray,
                             modifier = Modifier.size(17.dp)
                         )
@@ -1003,8 +1004,8 @@ fun FolderNotesScreen(
     // -----------------------------
     if (showDeleteDialog) {
         MoaDeleteConfirmDialog(
-            title = "선택한 노트 삭제",
-            message = "${selectedNoteIds.size}개의 노트를 삭제할까요?\n삭제한 노트는 복구할 수 없어요.",
+            title = "Delete selected notes",
+            message = "Delete ${selectedNoteIds.size} notes?\nDeleted notes can't be recovered.",
             busy = isBusy,
 
             onDismiss = {
@@ -1049,7 +1050,7 @@ fun FolderNotesScreen(
                                 errorMessage = null
                             } else {
                                 errorMessage =
-                                    "${failedIds.size}개 노트를 삭제하지 못했어요."
+                                    "Couldn't delete ${failedIds.size} notes."
                             }
                         } finally {
                             isBusy = false

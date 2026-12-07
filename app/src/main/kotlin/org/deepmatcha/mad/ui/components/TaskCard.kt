@@ -55,6 +55,7 @@ fun TaskCard(
     onToggleCompleted: (String, Boolean) -> Unit = { _, _ -> },
     onEditClick: (String) -> Unit = {},
     headerTitle: String? = null,
+    headerDateText: String? = null,
     showCount: Boolean = true,
     faded: Boolean = false
 ) {
@@ -98,7 +99,7 @@ fun TaskCard(
                 }
 
                 Text(
-                    text = date?.format(
+                    text = headerDateText ?: date?.format(
                         DateTimeFormatter.ofPattern(
                             "EEE, MMM d",
                             Locale.ENGLISH
@@ -122,7 +123,7 @@ fun TaskCard(
 
             if (showCount) {
                 Text(
-                    text = "${tasks.size} tasks",
+                    text = if (tasks.size == 1) "1 task" else "${tasks.size} tasks",
                     fontSize = 11.sp,
                     color = if (faded) Color(0xFFB9BEC6) else Color(0xFF9297A2)
                 )

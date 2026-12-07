@@ -72,8 +72,8 @@ fun Calendar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${selectedDate.monthValue}월 " +
-                        "${selectedDate.dayOfMonth}일",
+                text = selectedDate.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH) +
+                        " ${selectedDate.dayOfMonth}",
                 fontWeight = FontWeight.Bold,
                 color = CalendarText,
                 fontSize = 15.sp,
@@ -86,7 +86,7 @@ fun Calendar(
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowLeft,
-                    contentDescription = "이전",
+                    contentDescription = "Previous",
                     tint = CalendarText
                 )
             }
@@ -97,7 +97,7 @@ fun Calendar(
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowRight,
-                    contentDescription = "다음",
+                    contentDescription = "Next",
                     tint = CalendarText
                 )
             }
@@ -237,9 +237,9 @@ fun Calendar(
                         Icons.Default.KeyboardArrowDown
                     },
                     contentDescription = if (expanded) {
-                        "달력 접기"
+                        "Collapse calendar"
                     } else {
-                        "달력 펼치기"
+                        "Expand calendar"
                     },
                     tint = CalendarGray,
                     modifier = Modifier.size(21.dp)

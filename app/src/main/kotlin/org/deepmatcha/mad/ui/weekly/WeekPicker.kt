@@ -38,7 +38,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
-private val PickerDayLabels = listOf("월", "화", "수", "목", "금", "토", "일")
+private val PickerDayLabels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 private val SaturdayColor = Color(0xFF4D76C2)
 private val SundayColor = Color(0xFFC25B5B)
 
@@ -86,7 +86,7 @@ internal fun WeekPicker(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${visibleMonth.year}년 ${visibleMonth.monthValue}월",
+                text = "${visibleMonth.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)} ${visibleMonth.year}",
                 modifier = Modifier.weight(1f),
                 color = WeeklyInk,
                 fontSize = 15.sp,
@@ -95,12 +95,12 @@ internal fun WeekPicker(
 
             MonthArrow(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                description = "이전 달",
+                description = "Previous month",
                 onClick = { visibleMonth = visibleMonth.minusMonths(1) }
             )
             MonthArrow(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                description = "다음 달",
+                description = "Next month",
                 onClick = { visibleMonth = visibleMonth.plusMonths(1) }
             )
         }
