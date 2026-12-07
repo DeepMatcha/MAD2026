@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -580,52 +581,56 @@ private fun <T> SettingsDropdownRow(
                     lineHeight = 16.sp
                 )
             }
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(SettingsSoftBlue)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = selectedLabel,
-                    color = MoaBlue,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.width(2.dp))
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = MoaBlue,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
+            // 메뉴가 값 버튼 바로 아래에 뜨도록 버튼을 앵커로 감싼다
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SettingsSoftBlue)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = selectedLabel,
+                        color = MoaBlue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MoaBlue,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
 
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = Color.White
-        ) {
-            options.forEach { option ->
-                val isSelected = option == selectedOption
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = optionLabel(option),
-                            color = if (isSelected) MoaBlue else SettingsInk,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 14.sp
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    offset = DpOffset(0.dp, 4.dp),
+                    containerColor = Color.White
+                ) {
+                    options.forEach { option ->
+                        val isSelected = option == selectedOption
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = optionLabel(option),
+                                    color = if (isSelected) MoaBlue else SettingsInk,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = 14.sp
+                                )
+                            },
+                            onClick = {
+                                expanded = false
+                                onSelect(option)
+                            }
                         )
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(option)
                     }
-                )
+                }
             }
         }
     }
