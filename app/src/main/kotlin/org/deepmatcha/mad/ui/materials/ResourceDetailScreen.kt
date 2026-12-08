@@ -1,8 +1,5 @@
 package org.deepmatcha.mad.ui.materials
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +59,8 @@ import org.deepmatcha.mad.contract.FileInfo
 import org.deepmatcha.mad.contract.Resource
 import org.deepmatcha.mad.contract.ResourceKind
 import org.deepmatcha.mad.ui.components.Button as MoaButton
+import org.deepmatcha.mad.ui.components.NoAppForLinkMessage
+import org.deepmatcha.mad.ui.components.openExternalUrl
 import org.deepmatcha.mad.ui.theme.MoaBlue
 
 private val DetailBackground = Color(0xFFF3F5F6)
@@ -107,17 +106,10 @@ fun ResourceDetailScreen(
         isLoading = false
     }
 
-    fun openExternalUrl(url: String) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            context.startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
+    fun launchExternalUrl(url: String) {
+        if (!openExternalUrl(context, url)) {
             scope.launch {
-                snackbarHostState.showSnackbar("No app can open this link")
-            }
-        } catch (_: Exception) {
-            scope.launch {
-                snackbarHostState.showSnackbar("No app can open this link")
+                snackbarHostState.showSnackbar(NoAppForLinkMessage)
             }
         }
     }
@@ -193,7 +185,7 @@ fun ResourceDetailScreen(
 
                 Spacer(Modifier.weight(1f))
 
-                if (currentResource != null) {
+                if (currentResource?.kind == ResourceKind.NOTICE) {
                     Box {
                         IconButton(
                             onClick = { menuExpanded = true },
@@ -325,7 +317,7 @@ fun ResourceDetailScreen(
                                 MaterialFileCard(
                                     fallbackName = currentResource.title,
                                     fileInfo = currentResource.fileInfo!!,
-                                    onDownloadClick = ::openExternalUrl,
+                                    onDownloadClick = ::launchExternalUrl,
                                 )
                             }
 
@@ -333,12 +325,14 @@ fun ResourceDetailScreen(
                                 ?.trim()
                                 ?.takeIf { it.isNotEmpty() }
 
-                            Text(
-                                text = bodyText ?: "No content",
-                                color = if (bodyText != null) DetailText else DetailGray,
-                                fontSize = 15.sp,
-                                lineHeight = 23.sp,
-                            )
+                            if (bodyText != null || currentResource.kind != ResourceKind.FILE) {
+                                Text(
+                                    text = bodyText ?: "No content",
+                                    color = if (bodyText != null) DetailText else DetailGray,
+                                    fontSize = 15.sp,
+                                    lineHeight = 23.sp,
+                                )
+                            }
                         }
 
                         val eclassUrl = currentResource.source.url
@@ -357,7 +351,7 @@ fun ResourceDetailScreen(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(SoftBlue)
-                                        .clickable { openExternalUrl(eclassUrl) }
+                                        .clickable { launchExternalUrl(eclassUrl) }
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,

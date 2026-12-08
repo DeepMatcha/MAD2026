@@ -290,8 +290,8 @@ fun FolderNotesScreen(
                 color = NoteText
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (activeTab == FolderContentTab.NOTES) {
+            if (activeTab == FolderContentTab.NOTES) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = {
                             isDeleteMode = !isDeleteMode
@@ -314,21 +314,21 @@ fun FolderNotesScreen(
                             }
                         )
                     }
-                }
 
-                IconButton(
-                    onClick = {
-                        isDeleteMode = false
-                        selectedNoteIds = emptySet()
-                        onAddClick()
+                    IconButton(
+                        onClick = {
+                            isDeleteMode = false
+                            selectedNoteIds = emptySet()
+                            onAddClick()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Add note",
+                            modifier = Modifier.size(27.dp),
+                            tint = NoteText
+                        )
                     }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Add note",
-                        modifier = Modifier.size(27.dp),
-                        tint = NoteText
-                    )
                 }
             }
         }

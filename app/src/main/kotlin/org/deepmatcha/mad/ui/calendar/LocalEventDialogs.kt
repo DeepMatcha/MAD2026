@@ -508,54 +508,15 @@ fun LocalEventEditorDialog(
                 )
             }
 
-            EventField(label = "Date") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(DialogBg)
-                        .border(1.dp, DialogLine, RoundedCornerShape(14.dp))
-                        .clickable(onClick = ::pickDate)
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.CalendarToday,
-                        contentDescription = null,
-                        tint = MoaBlue,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = date.format(EventDateFormat),
-                        color = DialogInk,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
+            EventDateField(
+                date = date,
+                onClick = ::pickDate
+            )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "All day",
-                    color = DialogInk,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Switch(
-                    checked = allDay,
-                    onCheckedChange = { allDay = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = MoaBlue
-                    )
-                )
-            }
+            EventAllDayToggle(
+                allDay = allDay,
+                onCheckedChange = { allDay = it }
+            )
 
             if (!allDay) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -702,7 +663,70 @@ private fun EventTextField(
 }
 
 @Composable
-private fun EventTimeButton(
+internal fun EventDateField(
+    date: LocalDate,
+    onClick: () -> Unit,
+    label: String = "Date",
+) {
+    EventField(label = label) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(DialogBg)
+                .border(1.dp, DialogLine, RoundedCornerShape(14.dp))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.CalendarToday,
+                contentDescription = null,
+                tint = MoaBlue,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = date.format(EventDateFormat),
+                color = DialogInk,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+internal fun EventAllDayToggle(
+    allDay: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    label: String = "All day",
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            color = DialogInk,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Switch(
+            checked = allDay,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = MoaBlue
+            )
+        )
+    }
+}
+
+@Composable
+internal fun EventTimeButton(
     label: String,
     time: LocalTime,
     onClick: () -> Unit,

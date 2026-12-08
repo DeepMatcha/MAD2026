@@ -91,6 +91,7 @@ private val SettingsAmberInk = Color(0xFF9A5B13)
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenSyncStatus: () -> Unit = {},
+    onOpenHiddenItems: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -277,6 +278,38 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = "Open school sync",
+                                tint = SettingsSub,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        SettingsDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenHiddenItems)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Hidden items",
+                                    color = SettingsInk,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Restore hidden assignments and notices",
+                                    color = SettingsSub,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Open hidden items",
                                 tint = SettingsSub,
                                 modifier = Modifier.size(20.dp)
                             )

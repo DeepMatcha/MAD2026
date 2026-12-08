@@ -10,6 +10,7 @@ import org.deepmatcha.mad.ui.calendar.LocalEventEditorDialog
 import org.deepmatcha.mad.ui.calendar.PendingChangesScreen
 import org.deepmatcha.mad.ui.notes.LocalNoteActionsDialog
 import org.deepmatcha.mad.ui.notes.formatNoteDateTime
+import org.deepmatcha.mad.ui.settings.HiddenItemsScreen
 import org.deepmatcha.mad.ui.settings.SettingsScreen
 import org.deepmatcha.mad.ui.settings.hasNotificationPermission
 import org.deepmatcha.mad.ui.settings.hasRequestedNotificationPermission
@@ -124,6 +125,10 @@ fun MoaMainScreen() {
     var isShowingSyncStatus by rememberSaveable {
         mutableStateOf(false)
     }
+    // 숨긴 항목 관리 화면 (Settings 위에 쌓임)
+    var isShowingHiddenItems by rememberSaveable {
+        mutableStateOf(false)
+    }
     // 일회성 개인 일정 상세 / 추가 / 수정 다이얼로그 상태
     var selectedCalendarEvent by remember { mutableStateOf<CalendarItem?>(null) }
     var editingCalendarEvent by remember { mutableStateOf<CalendarItem?>(null) }
@@ -166,6 +171,7 @@ fun MoaMainScreen() {
         enabled = !showCourseSelection && (
             isShowingSummary ||
                 isShowingSyncStatus ||
+                isShowingHiddenItems ||
                 isShowingSettings ||
                 selectedResourceId != null ||
                 selectedAssignmentId != null ||
@@ -181,6 +187,9 @@ fun MoaMainScreen() {
             }
             isShowingSyncStatus -> {
                 isShowingSyncStatus = false
+            }
+            isShowingHiddenItems -> {
+                isShowingHiddenItems = false
             }
             isShowingSettings -> {
                 isShowingSettings = false
@@ -227,10 +236,13 @@ fun MoaMainScreen() {
                 SummaryScreen(onBack = { isShowingSummary = false })
             } else if (isShowingSyncStatus) {
                 SyncStatusScreen(onBack = { isShowingSyncStatus = false })
+            } else if (isShowingHiddenItems) {
+                HiddenItemsScreen(onBack = { isShowingHiddenItems = false })
             } else if (isShowingSettings) {
                 SettingsScreen(
                     onBack = { isShowingSettings = false },
-                    onOpenSyncStatus = { isShowingSyncStatus = true }
+                    onOpenSyncStatus = { isShowingSyncStatus = true },
+                    onOpenHiddenItems = { isShowingHiddenItems = true }
                 )
             } else {
                 when (selectedTab) {
@@ -408,6 +420,7 @@ fun MoaMainScreen() {
             !showCourseSelection &&
             !isShowingSummary &&
             !isShowingSyncStatus &&
+            !isShowingHiddenItems &&
             !isShowingSettings &&
             selectedResourceId == null &&
             selectedAssignmentId == null &&
