@@ -43,6 +43,7 @@ import org.deepmatcha.mad.ui.components.BottomBar
 import org.deepmatcha.mad.ui.components.MoaTab
 import org.deepmatcha.mad.ui.home.HomeScreen
 import org.deepmatcha.mad.ui.summary.SummaryScreen
+import org.deepmatcha.mad.ui.materials.ResourceDetailScreen
 import org.deepmatcha.mad.ui.notes.FolderNotesScreen
 import org.deepmatcha.mad.ui.notes.NoteEditorScreen
 import org.deepmatcha.mad.ui.notes.NotesScreen
@@ -72,6 +73,10 @@ fun MoaMainScreen() {
     }
 
     var selectedAssignmentId by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var selectedResourceId by rememberSaveable {
         mutableStateOf<String?>(null)
     }
     // Home entry into the shared on-device summary screen.
@@ -162,6 +167,7 @@ fun MoaMainScreen() {
             isShowingSummary ||
                 isShowingSyncStatus ||
                 isShowingSettings ||
+                selectedResourceId != null ||
                 selectedAssignmentId != null ||
                 isReviewingPendingChanges ||
                 isRegisteringTimetable ||
@@ -178,6 +184,9 @@ fun MoaMainScreen() {
             }
             isShowingSettings -> {
                 isShowingSettings = false
+            }
+            selectedResourceId != null -> {
+                selectedResourceId = null
             }
             selectedAssignmentId != null -> {
                 selectedAssignmentId = null
@@ -351,6 +360,9 @@ fun MoaMainScreen() {
                                 },
                                 onNoteClick = {
                                     previewNote = it
+                                },
+                                onResourceClick = {
+                                    selectedResourceId = it
                                 }
                             )
                         }
@@ -378,15 +390,26 @@ fun MoaMainScreen() {
                     }
                 )
             }
+
+            // 과목 자료(공지·파일·강의) 상세 화면
+            selectedResourceId?.let { resourceId ->
+                ResourceDetailScreen(
+                    resourceId = resourceId,
+                    onBackClick = {
+                        selectedResourceId = null
+                    }
+                )
+            }
         }
 
         // 노트 추가 화면에서는 BottomBar 유지
-        // 과제 상세, 날짜 변경 검토, 시간표 등록, 설정, 동기화 상태, 온보딩, AI 요약 화면에서는 숨김
+        // 과제 상세, 자료 상세, 날짜 변경 검토, 시간표 등록, 설정, 동기화 상태, 온보딩, AI 요약 화면에서는 숨김
         if (
             !showCourseSelection &&
             !isShowingSummary &&
             !isShowingSyncStatus &&
             !isShowingSettings &&
+            selectedResourceId == null &&
             selectedAssignmentId == null &&
             !isRegisteringTimetable &&
             !isReviewingPendingChanges

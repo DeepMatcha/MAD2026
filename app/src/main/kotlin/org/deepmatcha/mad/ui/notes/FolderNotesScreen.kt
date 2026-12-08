@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.contract.ApiResult
@@ -46,6 +47,10 @@ import org.deepmatcha.mad.contract.NoteKind
 import org.deepmatcha.mad.contract.NoteLinkedKind
 import org.deepmatcha.mad.contract.PatchField
 import org.deepmatcha.mad.ui.components.TaskCard
+import org.deepmatcha.mad.ui.materials.CourseMaterialsList
+import org.deepmatcha.mad.ui.materials.FolderContentTab
+import org.deepmatcha.mad.ui.materials.FolderContentTabSelector
+import org.deepmatcha.mad.ui.materials.MaterialResourceKinds
 import org.deepmatcha.mad.ui.theme.MoaBlue
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.LocalDate
@@ -75,6 +80,7 @@ fun FolderNotesScreen(
     onAddClick: () -> Unit,
     onAssignmentClick: (String) -> Unit,
     onNoteClick: (NoteItem) -> Unit,
+    onResourceClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -109,9 +115,27 @@ fun FolderNotesScreen(
         .map { it.id }
         .toSet()
 
-    val folderName = folders.firstOrNull {
+    val currentFolder = folders.firstOrNull {
         it.folderId == folderId
-    }?.displayName ?: "Folder"
+    }
+    val folderName = currentFolder?.displayName ?: "Folder"
+    val courseId = currentFolder?.courseId
+
+    var selectedTab by rememberSaveable(folderId) {
+        mutableStateOf(FolderContentTab.NOTES)
+    }
+    val activeTab = if (courseId != null) selectedTab else FolderContentTab.NOTES
+
+    val courseResources by remember(dependencies, courseId) {
+        if (courseId != null) {
+            dependencies.school.observeResources(
+                courseId = courseId,
+                kinds = MaterialResourceKinds,
+            )
+        } else {
+            flowOf(emptyList())
+        }
+    }.collectAsState(initial = emptyList())
 
     // 삭제 선택 모드
     var isDeleteMode by rememberSaveable(folderId) {
@@ -267,27 +291,29 @@ fun FolderNotesScreen(
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        isDeleteMode = !isDeleteMode
-                        selectedNoteIds = emptySet()
-                        errorMessage = null
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = if (isDeleteMode) {
-                            "Exit selection mode"
-                        } else {
-                            "Select notes to delete"
-                        },
-                        modifier = Modifier.size(24.dp),
-                        tint = if (isDeleteMode) {
-                            MoaRed
-                        } else {
-                            NoteText
+                if (activeTab == FolderContentTab.NOTES) {
+                    IconButton(
+                        onClick = {
+                            isDeleteMode = !isDeleteMode
+                            selectedNoteIds = emptySet()
+                            errorMessage = null
                         }
-                    )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = if (isDeleteMode) {
+                                "Exit selection mode"
+                            } else {
+                                "Select notes to delete"
+                            },
+                            modifier = Modifier.size(24.dp),
+                            tint = if (isDeleteMode) {
+                                MoaRed
+                            } else {
+                                NoteText
+                            }
+                        )
+                    }
                 }
 
                 IconButton(
@@ -381,7 +407,19 @@ fun FolderNotesScreen(
 
         }
 
-        if (folders.any { it.folderId == folderId && it.courseId != null }) {
+        if (courseId != null) {
+            FolderContentTabSelector(
+                selectedTab = activeTab,
+                onTabChange = { tab ->
+                    selectedTab = tab
+                    if (tab == FolderContentTab.MATERIALS) {
+                        isDeleteMode = false
+                        selectedNoteIds = emptySet()
+                        errorMessage = null
+                    }
+                },
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+            )
             Text(
                 text = "School-synced folders can be renamed but not deleted.",
                 color = NoteGray,
@@ -390,6 +428,13 @@ fun FolderNotesScreen(
             )
         }
 
+        if (activeTab == FolderContentTab.MATERIALS) {
+            CourseMaterialsList(
+                resources = courseResources,
+                onResourceClick = onResourceClick,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
         // 삭제 선택 툴바
         if (isDeleteMode) {
             Row(
@@ -687,6 +732,7 @@ fun FolderNotesScreen(
                 }
                 }
             }
+        }
         }
     }
 
