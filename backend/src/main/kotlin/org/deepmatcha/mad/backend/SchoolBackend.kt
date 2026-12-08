@@ -24,6 +24,7 @@ import org.deepmatcha.mad.backend.school.SchoolStore
 import org.deepmatcha.mad.backend.school.SchoolSyncService
 import org.deepmatcha.mad.backend.school.SyntheticSchoolSource
 import org.deepmatcha.mad.backend.school.notificationPlan
+import org.deepmatcha.mad.backend.school.seedSyntheticSchool
 import org.deepmatcha.mad.contract.AnalysisService
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.CalendarRepository
@@ -113,9 +114,9 @@ internal object SyntheticSchoolRuntime {
         backend ?: withContext(Dispatchers.IO) {
             val appContext = context.applicationContext
             val store = SchoolStore(File(appContext.noBackupFilesDir, "school-synthetic-v1.json"))
-            val seeded = store.upsertCourses(SyntheticSchoolSource.courses)
+            val seeded = store.seedSyntheticSchool()
             check(seeded is ApiResult.Success) { "Could not initialize the local school store" }
-            SchoolBackend.open(store, SyntheticSchoolSource, scope, Clock.systemUTC(), context = appContext) { interval ->
+            SchoolBackend.open(store, SyntheticSchoolSource(), scope, Clock.systemUTC(), context = appContext) { interval ->
                 withContext(Dispatchers.IO) { scheduleSchoolSync(appContext, interval) }
             }.also { backend = it }
         }

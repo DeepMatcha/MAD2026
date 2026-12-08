@@ -99,9 +99,11 @@ internal class LocalNotes(private val store: SchoolStore) : NotesRepository {
         copy(planner = planner.copy(notes = planner.notes + (note.id to note))) to ApiResult.Success(note)
 
     private fun SchoolState.notes() = planner.notes.values + assignments.values.map { it.asNote() } +
-        planner.notices.values.map { resourceNote(it) }
+        planner.notices.values.filter { it.kind == ResourceKind.NOTICE }.map { resourceNote(it) }
 
-    private fun SchoolState.note(id: String) = planner.notes[id] ?: assignments[id]?.asNote() ?: planner.notices[id]?.let { resourceNote(it) }
+    // Only notices become notes. Files and lectures stay in the course resource list.
+    private fun SchoolState.note(id: String) = planner.notes[id] ?: assignments[id]?.asNote() ?:
+        planner.notices[id]?.takeIf { it.kind == ResourceKind.NOTICE }?.let { resourceNote(it) }
 
     private fun StoredAssignment.asNote() = assignment().let {
         NoteItem(it.id, NoteKind.SCHOOL_ASSIGNMENT, it.courseId, it.courseId, it.title, it.description, it.dueAt,
