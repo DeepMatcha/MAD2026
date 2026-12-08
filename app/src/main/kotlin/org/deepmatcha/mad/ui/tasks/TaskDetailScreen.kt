@@ -45,6 +45,7 @@ import org.deepmatcha.mad.contract.Assignment
 import org.deepmatcha.mad.contract.CalendarItemPatch
 import org.deepmatcha.mad.contract.KstMoment
 import org.deepmatcha.mad.contract.PatchField
+import org.deepmatcha.mad.ui.analysis.ResourceAnalysisSection
 import org.deepmatcha.mad.ui.calendar.EventAllDayToggle
 import org.deepmatcha.mad.ui.calendar.EventDateField
 import org.deepmatcha.mad.ui.calendar.EventTimeButton
@@ -69,6 +70,7 @@ private val SoftBlue = Color(0xFFEEF3FA)
 fun TaskDetailScreen(
     assignmentId: String,
     onBackClick: () -> Unit,
+    onOpenAiReview: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -434,6 +436,14 @@ fun TaskDetailScreen(
                             TaskInfoRow(
                                 title = "Grading criteria",
                                 value = currentAssignment.gradingCriteria
+                            )
+
+                            Spacer(Modifier.height(28.dp))
+
+                            ResourceAnalysisSection(
+                                resourceId = assignmentId,
+                                dependencies = dependencies,
+                                onOpenReviews = onOpenAiReview,
                             )
                         }
 

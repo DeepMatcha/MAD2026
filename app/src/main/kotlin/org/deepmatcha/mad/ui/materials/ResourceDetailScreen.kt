@@ -58,6 +58,7 @@ import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.FileInfo
 import org.deepmatcha.mad.contract.Resource
 import org.deepmatcha.mad.contract.ResourceKind
+import org.deepmatcha.mad.ui.analysis.ResourceAnalysisSection
 import org.deepmatcha.mad.ui.components.Button as MoaButton
 import org.deepmatcha.mad.ui.components.NoAppForLinkMessage
 import org.deepmatcha.mad.ui.components.openExternalUrl
@@ -74,6 +75,7 @@ private val SoftBlue = Color(0xFFEEF3FA)
 fun ResourceDetailScreen(
     resourceId: String,
     onBackClick: () -> Unit,
+    onOpenAiReview: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -333,6 +335,12 @@ fun ResourceDetailScreen(
                                     lineHeight = 23.sp,
                                 )
                             }
+
+                            ResourceAnalysisSection(
+                                resourceId = currentResource.id,
+                                dependencies = dependencies,
+                                onOpenReviews = onOpenAiReview,
+                            )
                         }
 
                         val eclassUrl = currentResource.source.url

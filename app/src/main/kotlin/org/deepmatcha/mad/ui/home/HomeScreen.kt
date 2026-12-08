@@ -37,6 +37,8 @@ import org.deepmatcha.mad.contract.DateRange
 import org.deepmatcha.mad.contract.WorkSummary
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
+import org.deepmatcha.mad.contract.ReviewStatus
+import org.deepmatcha.mad.ui.analysis.AiReviewBanner
 import org.deepmatcha.mad.ui.calendar.PendingChangesBanner
 import org.deepmatcha.mad.ui.calendar.formatEventSubtitle
 import org.deepmatcha.mad.ui.components.Calendar
@@ -56,6 +58,7 @@ fun HomeScreen(
     onEventClick: (CalendarItem) -> Unit = {},
     onAddEventClick: (LocalDate) -> Unit = {},
     onPendingChangesClick: () -> Unit = {},
+    onAiReviewClick: () -> Unit = {},
     onSummaryClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -121,6 +124,10 @@ fun HomeScreen(
         dependencies.calendar.observePendingChanges()
     }.collectAsState(initial = emptyList())
 
+    val openAiReviews by remember(dependencies) {
+        dependencies.analysis.observeManualReviews(ReviewStatus.OPEN)
+    }.collectAsState(initial = emptyList())
+
     // Notes are observed only to identify projected local notes and their folders.
     // Home does NOT create separate CalendarItems or duplicate calendar entries.
     val notes by remember(dependencies) {
@@ -154,15 +161,16 @@ fun HomeScreen(
     val dates = displayedItems.map { it.startAt.date }.distinct()
     val hasAnyTask = displayedItems.isNotEmpty()
 
-    LaunchedEffect(selectedDate, hasAnyTask, scrollAfterDateSelection, pendingChanges.size) {
+    LaunchedEffect(selectedDate, hasAnyTask, scrollAfterDateSelection, pendingChanges.size, openAiReviews.size) {
         if (scrollAfterDateSelection) {
-            // Header (0), Calendar (1), optional pending banner, School task summary, optional error.
+            // Header (0), Calendar (1), optional banners, School task summary, optional error.
             // Scroll directly to the first applicable date section.
-            val pendingOffset = if (pendingChanges.isNotEmpty()) 1 else 0
+            val bannerOffset = (if (pendingChanges.isNotEmpty()) 1 else 0) +
+                (if (openAiReviews.isNotEmpty()) 1 else 0)
             val itemIndex = if (hasAnyTask) {
-                3 + pendingOffset + (if (errorMessage != null) 1 else 0)
+                3 + bannerOffset + (if (errorMessage != null) 1 else 0)
             } else {
-                2 + pendingOffset
+                2 + bannerOffset
             }
             listState.animateScrollToItem(itemIndex)
             scrollAfterDateSelection = false
@@ -310,6 +318,15 @@ fun HomeScreen(
                 PendingChangesBanner(
                     count = pendingChanges.size,
                     onClick = onPendingChangesClick
+                )
+            }
+        }
+
+        if (openAiReviews.isNotEmpty()) {
+            item(key = "ai-review-banner") {
+                AiReviewBanner(
+                    count = openAiReviews.size,
+                    onClick = onAiReviewClick
                 )
             }
         }

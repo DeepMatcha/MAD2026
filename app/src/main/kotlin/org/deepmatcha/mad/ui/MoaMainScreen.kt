@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
+import org.deepmatcha.mad.ui.analysis.AiReviewScreen
 import org.deepmatcha.mad.ui.calendar.CalendarEventDetailDialog
 import org.deepmatcha.mad.ui.calendar.LocalEventEditorDialog
 import org.deepmatcha.mad.ui.calendar.PendingChangesScreen
@@ -117,6 +118,10 @@ fun MoaMainScreen() {
     var isReviewingPendingChanges by rememberSaveable {
         mutableStateOf(false)
     }
+    // AI 자료 분석 수동 검토 화면 상태
+    var isReviewingAiResults by rememberSaveable {
+        mutableStateOf(false)
+    }
     // 설정 화면 상태
     var isShowingSettings by rememberSaveable {
         mutableStateOf(false)
@@ -173,6 +178,7 @@ fun MoaMainScreen() {
                 isShowingSyncStatus ||
                 isShowingHiddenItems ||
                 isShowingSettings ||
+                isReviewingAiResults ||
                 selectedResourceId != null ||
                 selectedAssignmentId != null ||
                 isReviewingPendingChanges ||
@@ -193,6 +199,9 @@ fun MoaMainScreen() {
             }
             isShowingSettings -> {
                 isShowingSettings = false
+            }
+            isReviewingAiResults -> {
+                isReviewingAiResults = false
             }
             selectedResourceId != null -> {
                 selectedResourceId = null
@@ -261,6 +270,9 @@ fun MoaMainScreen() {
                         },
                         onPendingChangesClick = {
                             isReviewingPendingChanges = true
+                        },
+                        onAiReviewClick = {
+                            isReviewingAiResults = true
                         },
                         onSummaryClick = { isShowingSummary = true }
                     )
@@ -399,6 +411,9 @@ fun MoaMainScreen() {
                     assignmentId = assignmentId,
                     onBackClick = {
                         selectedAssignmentId = null
+                    },
+                    onOpenAiReview = {
+                        isReviewingAiResults = true
                     }
                 )
             }
@@ -409,19 +424,30 @@ fun MoaMainScreen() {
                     resourceId = resourceId,
                     onBackClick = {
                         selectedResourceId = null
+                    },
+                    onOpenAiReview = {
+                        isReviewingAiResults = true
                     }
+                )
+            }
+
+            // AI 자료 분석 수동 검토 화면
+            if (isReviewingAiResults) {
+                AiReviewScreen(
+                    onBack = { isReviewingAiResults = false }
                 )
             }
         }
 
         // 노트 추가 화면에서는 BottomBar 유지
-        // 과제 상세, 자료 상세, 날짜 변경 검토, 시간표 등록, 설정, 동기화 상태, 온보딩, AI 요약 화면에서는 숨김
+        // 과제 상세, 자료 상세, AI 검토, 날짜 변경 검토, 시간표 등록, 설정, 동기화 상태, 온보딩, AI 요약 화면에서는 숨김
         if (
             !showCourseSelection &&
             !isShowingSummary &&
             !isShowingSyncStatus &&
             !isShowingHiddenItems &&
             !isShowingSettings &&
+            !isReviewingAiResults &&
             selectedResourceId == null &&
             selectedAssignmentId == null &&
             !isRegisteringTimetable &&
