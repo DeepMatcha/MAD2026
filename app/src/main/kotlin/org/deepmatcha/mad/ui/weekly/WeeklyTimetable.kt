@@ -68,6 +68,7 @@ import kotlinx.coroutines.launch
 import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.CalendarKind
 import org.deepmatcha.mad.contract.ClassMode
+import org.deepmatcha.mad.contract.Origin
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -566,6 +567,7 @@ private fun ClassBlock(
         val modeLabel = when {
             cancelled -> "Cancelled"
             online && !narrow -> "Online"
+            item.origin == Origin.GOOGLE -> "Google"
             else -> null
         }
 

@@ -177,6 +177,7 @@ fun WeeklyTaskList(
                                     else -> "Assignment"
                                 }
                             },
+                            badge = if (item.origin == Origin.GOOGLE) "Google" else null,
                             completed = item.completed == true,
                             dueDate = item.startAt.date,
                             dueTime = item.startAt.time,

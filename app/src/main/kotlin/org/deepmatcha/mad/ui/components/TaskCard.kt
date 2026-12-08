@@ -36,6 +36,7 @@ data class TaskUiModel(
     val id: String,
     val title: String,
     val subtitle: String = "",
+    val badge: String? = null,
     val completed: Boolean = false,
     val dueDate: LocalDate? = null,
     val dueTime: LocalTime? = null,
@@ -233,20 +234,40 @@ private fun TaskCardRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text(
-                text = task.title,
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF171923),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textDecoration = if (task.completed) {
-                    TextDecoration.LineThrough
-                } else {
-                    TextDecoration.None
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = task.title,
+                    modifier = Modifier.weight(1f, fill = false),
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF171923),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (task.completed) {
+                        TextDecoration.LineThrough
+                    } else {
+                        TextDecoration.None
+                    }
+                )
+
+                if (!task.badge.isNullOrBlank()) {
+                    Text(
+                        text = task.badge,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFFEEF3FA))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        color = MoaBlue,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
-            )
+            }
 
             if (task.subtitle.isNotBlank()) {
                 Text(

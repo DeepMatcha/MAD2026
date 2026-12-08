@@ -83,6 +83,7 @@ import org.deepmatcha.mad.contract.SyncStatus
 import org.deepmatcha.mad.ui.analysis.aiModeLabel
 import org.deepmatcha.mad.ui.analysis.aiReadinessLabel
 import org.deepmatcha.mad.ui.analysis.analysisErrorMessage
+import org.deepmatcha.mad.ui.google.GoogleCalendarSettingsContent
 import org.deepmatcha.mad.ui.sync.formatLastSynced
 import org.deepmatcha.mad.ui.sync.syncBadgePalette
 import org.deepmatcha.mad.ui.sync.syncStateLabel
@@ -364,6 +365,16 @@ fun SettingsScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
+                    }
+                }
+
+                item(key = "google-calendar-section") {
+                    SettingsSection(title = "Google Calendar") {
+                        GoogleCalendarSettingsContent(
+                            dependencies = dependencies,
+                            appSettings = appSettings,
+                            snackbarHostState = snackbarHostState,
+                        )
                     }
                 }
 
@@ -816,7 +827,7 @@ private fun SettingsSection(
 }
 
 @Composable
-private fun SettingsDivider() {
+internal fun SettingsDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = 16.dp),
         thickness = 1.dp,
@@ -917,7 +928,7 @@ private fun NotificationPermissionRow(
 }
 
 @Composable
-private fun SettingsSwitchRow(
+internal fun SettingsSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,

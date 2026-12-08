@@ -47,6 +47,7 @@ import org.deepmatcha.mad.contract.KstMoment
 import org.deepmatcha.mad.contract.PatchField
 import org.deepmatcha.mad.ui.analysis.ResourceAnalysisSection
 import org.deepmatcha.mad.ui.calendar.EventAllDayToggle
+import org.deepmatcha.mad.ui.google.GoogleExportAction
 import org.deepmatcha.mad.ui.calendar.EventDateField
 import org.deepmatcha.mad.ui.calendar.EventTimeButton
 import org.deepmatcha.mad.ui.components.Button
@@ -444,6 +445,13 @@ fun TaskDetailScreen(
                                 resourceId = assignmentId,
                                 dependencies = dependencies,
                                 onOpenReviews = onOpenAiReview,
+                            )
+
+                            Spacer(Modifier.height(16.dp))
+
+                            GoogleExportAction(
+                                itemId = assignmentId,
+                                dependencies = dependencies,
                             )
                         }
 

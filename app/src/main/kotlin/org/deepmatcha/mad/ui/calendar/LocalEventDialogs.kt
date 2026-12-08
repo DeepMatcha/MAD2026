@@ -56,6 +56,7 @@ import org.deepmatcha.mad.contract.LocalEventInput
 import org.deepmatcha.mad.contract.MadDependencies
 import org.deepmatcha.mad.contract.Origin
 import org.deepmatcha.mad.contract.PatchField
+import org.deepmatcha.mad.ui.google.GoogleExportAction
 import org.deepmatcha.mad.ui.theme.MoaBlue
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.LocalDate
@@ -271,6 +272,13 @@ fun CalendarEventDetailDialog(
                         )
                     )
                 }
+            }
+
+            if (item.origin == Origin.USER) {
+                GoogleExportAction(
+                    itemId = item.id,
+                    dependencies = dependencies,
+                )
             }
 
             if (errorMessage != null) {
