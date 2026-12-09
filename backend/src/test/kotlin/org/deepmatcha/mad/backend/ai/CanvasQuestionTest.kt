@@ -151,7 +151,7 @@ class CanvasQuestionTest {
         assertEquals(listOf(sheet.id), opened)
         val payload = requests.single().toString()
         assertTrue(payload.contains("과제 A · 마감 표시 없음 · Canvas 제출 상태 미제출"))
-        assertTrue(payload.contains("PDF 본문"))
+        assertTrue(payload.contains("PDF text unverified."))
         assertFalse(answer.sources.any { it.contains("Calendar.pdf") })
     }
 
