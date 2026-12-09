@@ -107,11 +107,12 @@ internal class LocalNotes(private val store: SchoolStore) : NotesRepository {
     private fun SchoolState.note(id: String) = planner.notes[id] ?: assignments[id]?.asNote() ?: planner.notices[id]?.let { resourceNote(it) }
 
     private fun StoredAssignment.asNote() = assignment().let {
-        NoteItem(it.id, NoteKind.SCHOOL_ASSIGNMENT, it.courseId, it.courseId, it.title, it.description, it.dueAt,
+        NoteItem(it.id, NoteKind.SCHOOL_ASSIGNMENT, it.courseId, it.courseId, it.title, it.description?.let(::visibleDocumentText), it.dueAt,
             it.completed, it.hidden, NoteLink(NoteLinkedKind.ASSIGNMENT, it.id), it.source)
     }
 
     private fun SchoolState.resourceNote(it: Resource) = NoteItem(it.id, NoteKind.SCHOOL_RESOURCE, it.courseId,
-        it.courseId, it.title, it.contentText, null, it.id in planner.completedNotices, it.id in planner.hiddenNotices,
+        it.courseId, it.title, it.contentText?.let(::visibleDocumentText), null,
+        it.id in planner.completedNotices, it.id in planner.hiddenNotices,
         NoteLink(NoteLinkedKind.RESOURCE, it.id), it.source)
 }

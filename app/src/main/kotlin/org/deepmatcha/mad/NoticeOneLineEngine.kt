@@ -12,34 +12,30 @@ import org.deepmatcha.mad.ondevice.litert.OnDeviceSummarizer
 
 internal class NoticeOneLineEngine(
     context: Context,
-    server: PersonalAiSettings? = null,
-    private val aiEnabled: Boolean = true,
+    private val provider: SummaryProvider?,
+    private val server: PersonalAiSettings?,
 ) {
-    private val server = if (aiEnabled) server else null
-    private val model = if (aiEnabled) {
+    private val model = if (provider == SummaryProvider.DEVICE) {
         GemmaModelStore.get(context).state.value.selected?.takeIf { it == GemmaModel.E4B }
     } else null
     private val workspace by lazy { PersonalAiWorkspace(context.applicationContext) }
     private val summarizer by lazy { OnDeviceSummarizer(context.applicationContext) }
-    val profile = noticeEngineProfile(this.server, model?.name, aiEnabled)
+    val profile = noticeEngineProfile(provider, server, model?.name)
 
-    suspend fun generate(resource: Resource): NoticeSummaryLine? {
-        val remote: (suspend (String) -> ApiResult<String>)? =
-            if (server == null) null else { text -> workspace.summarizeNotice(server, text) }
-        val local: (suspend (String) -> ApiResult<String>)? =
-            if (model == null) null else { text -> summarizer.summarizeNotice(model, text) }
-        return noticeSummary(resource.title, resource.contentText.orEmpty(), remote, local, aiEnabled)
-    }
+    suspend fun generate(resource: Resource, stillCurrent: () -> Boolean): NoticeSummaryLine? = noticeSummary(
+        resource.title, resource.contentText.orEmpty(), provider,
+        remote = server?.let { approved -> { text -> workspace.summarizeNotice(approved, text, stillCurrent) } },
+        local = model?.let { selected -> { text -> summarizer.summarizeNotice(selected, text) } },
+    )
 }
 
-internal fun noticeEngineProfile(
-    server: PersonalAiSettings?,
-    localModel: String?,
-    aiEnabled: Boolean = true,
-): String {
-    if (!aiEnabled) return "notice-one-line-v2:off"
-    val fields = if (server != null) listOf("remote", server.baseUrl, server.modelId) else listOf("local", localModel)
-    return fields.joinToString(prefix = "notice-one-line-v2:") { field -> if (field == null) "-" else "${field.length}:$field" }
+internal fun noticeEngineProfile(provider: SummaryProvider?, server: PersonalAiSettings?, localModel: String?): String {
+    val fields = when (provider) {
+        SummaryProvider.SERVER -> listOf("server", server?.baseUrl, server?.modelId)
+        SummaryProvider.DEVICE -> listOf("device", localModel)
+        null -> listOf("off")
+    }
+    return fields.joinToString(prefix = "notice-one-line-v3:") { field -> if (field == null) "-" else "${field.length}:$field" }
 }
 
 private const val OMITTED_BODY = "\n[…]\n"
@@ -62,37 +58,24 @@ private val greeting = Regex("^(?:안녕하세요|안녕하십니까|감사합�
 internal suspend fun noticeSummary(
     title: String,
     body: String,
-    remote: (suspend (String) -> ApiResult<String>)?,
-    local: (suspend (String) -> ApiResult<String>)?,
-    aiEnabled: Boolean = true,
+    provider: SummaryProvider?,
+    remote: (suspend (String) -> ApiResult<String>)? = null,
+    local: (suspend (String) -> ApiResult<String>)? = null,
 ): NoticeSummaryLine? {
     val source = body.trim()
     val heading = title.trim().limited(200)
-    if (source.isEmpty()) {
-        return firstNoticeLine(heading)?.let { NoticeSummaryLine(it, NoticeSummaryOrigin.EXCERPT) }
+    val generate = when (provider) {
+        SummaryProvider.DEVICE -> local
+        SummaryProvider.SERVER -> remote
+        null -> null
     }
-    if (!aiEnabled) {
-        val excerpt = firstNoticeLine(source) ?: firstNoticeLine(heading) ?: return null
-        return NoticeSummaryLine(excerpt, NoticeSummaryOrigin.EXCERPT)
-    }
-    val input = noticeInput(heading, source)
-    if (remote != null) {
-        val result = remote(input)
-        if (result is ApiResult.Success) {
-            firstNoticeLine(result.data)?.let { return NoticeSummaryLine(it, NoticeSummaryOrigin.PERSONAL_SERVER) }
-        }
-    }
-    var cacheable = remote == null
-    if (local != null) {
-        when (val result = local(input)) {
-            is ApiResult.Success -> {
-                firstNoticeLine(result.data)?.let { return NoticeSummaryLine(it, NoticeSummaryOrigin.ON_DEVICE, cacheable) }
-                cacheable = false
-            }
-            is ApiResult.Failure -> cacheable = cacheable && result.code == ApiErrorCode.UNSUPPORTED
-        }
+    val result = if (source.isNotEmpty()) generate?.invoke(noticeInput(heading, source)) else null
+    if (result is ApiResult.Success) {
+        val origin = if (provider == SummaryProvider.SERVER) NoticeSummaryOrigin.PERSONAL_SERVER else NoticeSummaryOrigin.ON_DEVICE
+        firstNoticeLine(result.data)?.let { return NoticeSummaryLine(it, origin) }
     }
     val excerpt = firstNoticeLine(source) ?: firstNoticeLine(heading) ?: return null
+    val cacheable = result == null || result is ApiResult.Failure && result.code == ApiErrorCode.UNSUPPORTED
     return NoticeSummaryLine(excerpt, NoticeSummaryOrigin.EXCERPT, cacheable)
 }
 

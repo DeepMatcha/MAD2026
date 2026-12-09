@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.deepmatcha.mad.backend.CanvasSchoolBackend
 import org.deepmatcha.mad.contract.ApiResult
@@ -78,6 +79,10 @@ class CanvasDocumentsTest {
             assertEquals(body.text.length, noticeDoc.textLength)
             val reopened = CanvasSchoolBackend.open(file, scope, client)
             val reopenedNotice = (reopened.school.getResource(noticeDoc.id) as ApiResult.Success).data
+            assertEquals(html, reopenedNotice.contentText)
+            val noticeNote = reopened.notes.observeNotes(folderId = course).first().single()
+            assertEquals(body.text, noticeNote.body)
+            assertEquals(noticeNote, (reopened.notes.getNote(noticeNote.id) as ApiResult.Success).data)
             assertEquals(Instant.parse("2026-11-25T00:00:00Z"), reopenedNotice.publishedAt)
             assertEquals(Instant.parse("2026-12-01T00:00:00Z"), reopenedNotice.source.remoteUpdatedAt)
             assertEquals(docs, (reopened.school.listDocuments(course) as ApiResult.Success).data)

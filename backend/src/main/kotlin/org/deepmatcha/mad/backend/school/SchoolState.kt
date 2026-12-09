@@ -51,12 +51,14 @@ internal data class SchoolCourseRecord(
     val url: String? = null,
     val remoteUpdatedAt: Instant? = null,
     val term: CourseTerm? = null,
+    val cauTermKey: String? = null,
 )
 
 internal data class StoredCourse(
     val course: Course,
     val checkpoint: String? = null,
     val term: CourseTerm? = null,
+    val cauTermKey: String? = null,
 )
 
 /** A present override with a null value clears the school description. */

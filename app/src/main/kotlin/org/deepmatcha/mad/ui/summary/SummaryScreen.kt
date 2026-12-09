@@ -17,10 +17,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -61,37 +62,48 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.AiMode
-import org.deepmatcha.mad.BuildConfig
 import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.R
 import org.deepmatcha.mad.SummaryViewModel
-import org.deepmatcha.mad.isAllowedForBuild
 import org.deepmatcha.mad.backend.ai.PersonalAiSettings
 import org.deepmatcha.mad.backend.ai.visibleSchoolText
 import org.deepmatcha.mad.contract.MadDependencies
 import org.deepmatcha.mad.ui.components.MoaModelDownloadDialog
 
+private data class SchoolSourceOption(val course: String, val title: String, val body: String)
+
 @Composable
 internal fun SummaryScreen(
     viewModel: SummaryViewModel,
     noticeId: String?,
+    noticeOwner: String?,
     server: PersonalAiSettings?,
     onBack: () -> Unit,
-    onOpenAdvanced: () -> Unit,
+    onOpenAdvanced: (AiMode?) -> Unit,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as MadApplication
     val models by viewModel.models.collectAsState()
     val ui by viewModel.ui.collectAsState()
-    val aiEnabled by viewModel.aiEnabled.collectAsState()
+    val canvasResearch by viewModel.canvasResearch.collectAsState()
+    val inDemo by app.inDemo.collectAsState()
+    val usage by viewModel.aiUsage.collectAsState()
+    val session by viewModel.canvasSession.collectAsState()
+    val canvasRevision by viewModel.canvasSettingsRevision.collectAsState()
+    val materialOnly by viewModel.materialOnly.collectAsState()
+    val question by viewModel.canvasQuestion.collectAsState()
+    val owner = session.first
+    val canvasDefault = remember(owner, server, canvasRevision) { viewModel.canvasDefault }
+    val aiEnabled = usage.enabled
+    val mode = usage.provider.mode
+    val source by viewModel.sourceDraft.collectAsState()
+    val asking = aiEnabled && mode == AiMode.SERVER && canvasDefault && !materialOnly && source.text.isBlank()
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
-    var mode by remember(viewModel) { mutableStateOf(viewModel.mode) }
-    var source by remember(viewModel) { mutableStateOf(viewModel.draft) }
     var downloadPrompt by remember { mutableStateOf(false) }
     var choosingSource by remember { mutableStateOf(false) }
-    var sourceOptions by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var sourceOptions by remember { mutableStateOf<List<SchoolSourceOption>?>(null) }
     var sourceOwner by remember { mutableStateOf<MadDependencies?>(null) }
     var sourceMessage by remember { mutableStateOf<Int?>(null) }
 
@@ -101,21 +113,13 @@ internal fun SummaryScreen(
     val deviceReady = models.selected == model
     val downloading = ui.downloading || models.download != null
     val busy = ui.generating || downloading
-    val serverReady = server?.isAllowedForBuild() == true
+    val serverReady = server != null
 
-    LaunchedEffect(noticeId) {
-        if (noticeId != null) {
-            if (viewModel.seedNotice(noticeId)) source = viewModel.draft
-            else sourceMessage = R.string.resources_failed
-        }
+    LaunchedEffect(noticeId, noticeOwner) {
+        if (noticeId != null && !viewModel.seedNotice(noticeId, noticeOwner)) sourceMessage = R.string.resources_failed
     }
     LaunchedEffect(ui.answer) {
         if (ui.answer.isNotBlank()) listState.animateScrollToItem(2)
-    }
-
-    fun setSource(value: String) {
-        source = value
-        viewModel.edit(value)
     }
 
     fun chooseSource() {
@@ -131,7 +135,7 @@ internal fun SummaryScreen(
                         val body = resource.contentText?.let(::visibleSchoolText)?.takeIf(String::isNotBlank)
                             ?: return@mapNotNull null
                         val title = visibleSchoolText(resource.title)
-                        "${course.name} · $title" to "$title\n\n$body"
+                        SchoolSourceOption(course.name.ifBlank { context.getString(R.string.unknown_course_name) }, title, "$title\n\n$body")
                     }
                 }
                 if (owner !== app.activeDependencies) return@launch
@@ -173,7 +177,7 @@ internal fun SummaryScreen(
                     }
                 }
                 Card(
-                    onClick = onOpenAdvanced, enabled = !busy,
+                    onClick = { onOpenAdvanced(null) }, enabled = !busy,
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 ) {
@@ -212,12 +216,12 @@ internal fun SummaryScreen(
                             stringResource(R.string.model_option, model.label, size),
                             mode == AiMode.DEVICE,
                             !busy,
-                        ) { mode = AiMode.DEVICE; viewModel.switchMode(mode) }
+                        ) { viewModel.switchMode(AiMode.DEVICE) }
                         SummaryModelOption(
                             stringResource(R.string.quick_server_label),
                             mode == AiMode.SERVER,
                             !busy,
-                        ) { mode = AiMode.SERVER; viewModel.switchMode(mode) }
+                        ) { viewModel.switchMode(AiMode.SERVER) }
                     }
                     if (mode == AiMode.DEVICE) {
                         if (deviceReady) Text(stringResource(R.string.selected_model, model.label))
@@ -245,29 +249,48 @@ internal fun SummaryScreen(
                     } else {
                         if (server != null) {
                             Text(server.modelId ?: stringResource(R.string.quick_server_default_model))
-                            Text(
-                                stringResource(
-                                    if (serverReady) R.string.quick_server_consent
-                                    else if (BuildConfig.DEBUG) R.string.server_https_required_debug
-                                    else R.string.server_https_required
-                                )
-                            )
+                            Text(stringResource(R.string.quick_server_consent))
+                            if (owner != null) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(stringResource(R.string.canvas_default_toggle), Modifier.weight(1f))
+                                    Switch(checked = canvasDefault, enabled = aiEnabled && !busy, onCheckedChange = {
+                                        viewModel.setCanvasDefault(owner, server, it)
+                                    })
+                                }
+                                Text(stringResource(R.string.canvas_default_consent, server.baseUrl),
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (server.baseUrl.startsWith("http://", ignoreCase = true)) {
+                                Text(stringResource(R.string.server_http_notice), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                        TextButton(onClick = onOpenAdvanced, enabled = !busy) { Text(stringResource(R.string.quick_server_settings)) }
+                        if (server != null && !canvasDefault && owner != null) {
+                            TextButton(onClick = viewModel::startCanvasResearch, enabled = aiEnabled && !busy) {
+                                Text(stringResource(R.string.canvas_research_once))
+                            }
+                            Text(stringResource(R.string.canvas_research_scope), style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { onOpenAdvanced(AiMode.SERVER) }, enabled = !busy) { Text(stringResource(R.string.quick_server_settings)) }
                     }
                 }
             }, sourceCard = {
-                SummaryCard(R.string.quick_source_heading) {
+                SummaryCard(if (asking) R.string.canvas_question_heading else R.string.quick_source_heading) {
+                    if (mode == AiMode.SERVER && canvasDefault && source.text.isBlank()) {
+                        TextButton(onClick = { viewModel.setMaterialOnly(!materialOnly) }, enabled = !busy) {
+                            Text(stringResource(if (materialOnly) R.string.canvas_question_mode else R.string.canvas_material_mode))
+                        }
+                    }
                     if (app.activeDependencies != null) {
                         OutlinedButton(onClick = ::chooseSource, enabled = !busy && !choosingSource) {
                             Text(stringResource(R.string.quick_source_picker))
                         }
                     }
                     sourceMessage?.let { Text(stringResource(it)) }
+                    source.course?.let { Text(stringResource(R.string.summary_course, it), style = MaterialTheme.typography.labelMedium) }
                     OutlinedTextField(
-                        value = source,
-                        onValueChange = ::setSource,
-                        label = { Text(stringResource(R.string.quick_summary_source)) },
+                        value = if (asking) question else source.text,
+                        onValueChange = if (asking) viewModel::editCanvasQuestion else viewModel::edit,
+                        label = { Text(stringResource(if (asking) R.string.canvas_question_hint else R.string.quick_summary_source)) },
                         minLines = 4,
                         enabled = !busy,
                         shape = RoundedCornerShape(14.dp),
@@ -278,10 +301,10 @@ internal fun SummaryScreen(
                             focusManager.clearFocus()
                             if (mode == AiMode.SERVER) viewModel.summarizeOnServer() else viewModel.summarize()
                         },
-                        enabled = aiEnabled && !busy && source.isNotBlank() &&
+                        enabled = aiEnabled && !busy && (asking || source.text.isNotBlank()) &&
                             if (mode == AiMode.SERVER) serverReady else deviceReady,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.quick_summarize)) }
+                    ) { Text(stringResource(if (asking) R.string.canvas_question_send else R.string.quick_summarize)) }
                 }
             })
         }
@@ -293,7 +316,8 @@ internal fun SummaryScreen(
                     Text(ui.feedback)
                 }
                 if (ui.answer.isNotBlank()) {
-                    SelectionContainer { Text(ui.answer) }
+                    ui.resultCourse?.let { Text(stringResource(R.string.summary_course, it), style = MaterialTheme.typography.labelMedium) }
+                    SummaryMarkdown(ui.answer)
                 } else if (!ui.generating && ui.feedback.isBlank()) {
                     Text(stringResource(R.string.quick_summary_placeholder))
                 }
@@ -302,6 +326,25 @@ internal fun SummaryScreen(
                 }
             }
         }
+    }
+
+    canvasResearch?.let { research ->
+        AlertDialog(
+            onDismissRequest = viewModel::closeCanvasResearch,
+            title = { Text(stringResource(if (inDemo) R.string.canvas_research_demo_title else R.string.canvas_research_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (research.generating) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (research.feedback.isNotBlank()) Text(research.feedback)
+                    if (research.answer.isNotBlank()) SummaryMarkdown(research.answer)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::closeCanvasResearch) {
+                    Text(stringResource(if (research.generating) android.R.string.cancel else android.R.string.ok))
+                }
+            },
+        )
     }
 
     if (downloadPrompt) {
@@ -317,14 +360,11 @@ internal fun SummaryScreen(
             title = { Text(stringResource(R.string.quick_source_picker)) },
             text = {
                 LazyColumn {
-                    items(options) { (title, body) ->
+                    items(options) { option ->
                         TextButton(onClick = {
-                            val owner = sourceOwner
-                            if (owner != null && viewModel.editSchoolDraft(owner, body)) {
-                                source = viewModel.draft
-                            }
+                            sourceOwner?.let { viewModel.editSchoolDraft(it, option.body, option.course) }
                             sourceOptions = null
-                        }) { Text(title) }
+                        }) { Text("${option.course} · ${option.title}") }
                     }
                 }
             },

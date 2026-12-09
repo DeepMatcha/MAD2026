@@ -37,6 +37,7 @@
     <string name="school_shorter_question">질문을 더 짧게 입력해 주세요.</string>
     <string name="school_cache_empty">검색할 수업 자료가 없습니다. 학교 연결 화면에서 수업을 동기화해 주세요.</string>
     <string name="server_notice">요청을 실행하면 입력과 필요한 자료가 저장한 OpenAI 호환 서버로 전송됩니다.</string>
+    <string name="server_http_notice">HTTP 연결에서는 전송하는 자료와 API 키가 암호화되지 않습니다.</string>
     <string name="server_url">OpenAI 호환 서버 주소</string>
     <string name="server_model">모델 ID (선택)</string>
     <string name="server_key">API 키 (선택)</string>
@@ -48,7 +49,7 @@
     <string name="server_saved">서버 설정을 저장했습니다.</string>
     <string name="server_checked">저장한 서버에서 모델 목록을 확인했습니다.</string>
     <string name="server_config_required">서버 주소를 먼저 저장해 주세요.</string>
-    <string name="server_invalid">서버 주소, 모델 ID 및 입력을 확인해 주세요. API 키를 사용하는 서버에는 HTTPS가 필요합니다.</string>
+    <string name="server_invalid">서버 주소(http:// 또는 https://), 모델 ID 및 입력을 확인해 주세요.</string>
     <string name="server_access">서버의 API 키와 접근 권한을 확인해 주세요.</string>
     <string name="server_missing_model">서버에서 사용할 수 있는 모델 ID를 확인해 주세요.</string>
     <string name="server_rate_limit">서버의 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.</string>
@@ -62,6 +63,9 @@
     <string name="crawl_target_invalid">시작 페이지의 HTTPS 주소와 찾을 내용을 확인해 주세요.</string>
     <string name="crawl_page_failed">페이지의 주소와 연결 상태를 확인해 주세요.</string>
     <string name="crawl_step_limit">탐색 한도 안에서 답을 찾지 못했습니다. 시작 페이지나 질문을 좁혀 주세요.</string>
+    <string name="crawl_tool_batch_too_large">모델이 한 번에 너무 많은 자료를 요청해 조사를 중단했습니다.</string>
+    <string name="crawl_tool_response_invalid">모델이 보낸 자료 열기 요청을 읽을 수 없습니다. 도구 호출을 지원하는 모델인지 확인해 주세요.</string>
+    <string name="crawl_incomplete_response">모델이 조사 답변을 끝까지 반환하지 않았습니다. 잠시 후 다시 시도해 주세요.</string>
     <string name="crawl_sources">읽은 페이지</string>
     <string name="operation_cancelled">작업을 취소했습니다.</string>
     <string name="e4b">E4B</string>
@@ -98,6 +102,27 @@
     <string name="scan_done">일정 발견 %1$d건 · 일정 없음 %2$d건 · 검사 실패 %3$d건</string>
     <string name="document_heading_body">제목 · 본문</string>
     <string name="document_with_length">%1$s · %2$d자</string>
+    <string name="unknown_course_name">이름 확인 불가</string>
+    <string name="summary_course">과목 · %1$s</string>
+    <string name="summary_no_evidence">원문에서 확인할 수 있는 요약을 받지 못했습니다.</string>
+    <string name="canvas_default_toggle">개인 서버에서 Canvas 질문을 기본으로 사용</string>
+    <string name="canvas_default_consent">질문을 보낼 때 현재 계정의 관련 과제 제출 상태·공지·강의 목록과 필요한 PDF 본문을 %1$s에 전송합니다.</string>
+    <string name="canvas_material_mode">입력한 원문만 요약</string>
+    <string name="canvas_question_mode">Canvas 질문으로 돌아가기</string>
+    <string name="canvas_question_heading">2. 내 수업에 질문</string>
+    <string name="canvas_question_hint">질문을 입력하세요. 비워 두면 가까운 마감과 공지, 강의 목록을 확인합니다.</string>
+    <string name="canvas_question_send">질문 보내기</string>
+    <string name="canvas_default_goal">현재 학기 과제의 가까운 마감과 제출 상태, 최근 공지, 동영상 강의 목록을 요약해 주세요.</string>
+    <string name="canvas_roster_failed">현재 계정의 수강 과목 목록을 확인할 수 없습니다. 학교 연결을 확인해 주세요.</string>
+    <string name="canvas_research_once">이번 한 번만 Canvas 조사</string>
+    <string name="canvas_research_title">Canvas 조사 시작</string>
+    <string name="canvas_research_demo_title">Canvas 조사 · 예시 자료</string>
+    <string name="canvas_research_scope">현재 수강 과목의 과제·공지와 필요한 PDF를 확인해 저장된 개인 서버로 보냅니다.</string>
+    <string name="canvas_research_working">과제와 공지를 찾고 관련 자료를 확인하고 있습니다…</string>
+    <string name="canvas_research_goal">현재 학기 과제의 가까운 제출 기한과 공지로 변경된 일정을 조사하세요. 관련 공지와 과제 본문을 열고 필요한 첨부 PDF도 읽으세요. 확인된 과목명, 과제명, 기한 또는 변경 내용만 중요도순으로 최대 세 항목에 담으세요.</string>
+    <string name="start_web_research">웹 조사 시작</string>
+    <string name="crawl_working">공개 웹 자료를 조사하는 중…</string>
+    <string name="crawl_reading">%1$d번째 페이지를 읽는 중 · %2$s</string>
     <string name="latest_notice_summary">최신 공지 요약</string>
     <string name="notice_summary_device">기기에서 생성한 요약</string>
     <string name="notice_summary_server">개인 서버에서 생성한 요약</string>
@@ -130,6 +155,4 @@
     <string name="retry_notice_summary">공지 요약 다시 시도</string>
     <string name="ai_enabled_toggle">AI 기능 사용</string>
     <string name="ai_disabled_notice">AI 기능이 꺼져 있습니다. 홈 공지는 원문 발췌만 표시되며 모델 추론과 서버 요청을 실행하지 않습니다. 기존 모델 선택과 서버 설정은 유지됩니다.</string>
-    <string name="server_https_required">서버 주소는 HTTPS만 저장할 수 있습니다.</string>
-    <string name="server_https_required_debug">서버 주소는 HTTPS만 저장할 수 있습니다. 디버그 빌드에서는 키 없는 http://127.0.0.1 주소만 예외적으로 허용됩니다.</string>
 </resources>

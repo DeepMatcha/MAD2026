@@ -13,6 +13,7 @@ internal data class PlannerState(
     val completedNotices: Set<String> = emptySet(),
     val hiddenNotices: Set<String> = emptySet(),
     val events: Map<String, CalendarItem> = emptyMap(),
+    val cauTimetableImportedTerms: Map<String, String>? = null,
 )
 
 internal data class CoursePdfIndex(

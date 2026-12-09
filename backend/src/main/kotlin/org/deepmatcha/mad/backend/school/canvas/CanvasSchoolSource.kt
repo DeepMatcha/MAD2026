@@ -33,9 +33,9 @@ private val sha256Hex = Regex("[0-9a-f]{64}")
 private val seoul = ZoneId.of("Asia/Seoul")
 
 internal class CanvasSchoolSource(private val client: CanvasClient) : SchoolAssignmentSource {
-    suspend fun fetchNotices(localId: String, externalId: String): ApiResult<List<Resource>> {
+    suspend fun fetchNotices(localId: String, externalId: String, maxPages: Int = Int.MAX_VALUE): ApiResult<List<Resource>> {
         if (!canvasId.matches(externalId)) return ApiResult.Failure(ApiErrorCode.INVALID_ARGUMENT, false)
-        val rows = when (val response = client.getList("/api/v1/courses/$externalId/discussion_topics?only_announcements=true&per_page=100")) {
+        val rows = when (val response = client.getList("/api/v1/courses/$externalId/discussion_topics?only_announcements=true&per_page=100", maxPages)) {
             is ApiResult.Success -> response.data
             is ApiResult.Failure -> return response
         }
@@ -58,8 +58,8 @@ internal class CanvasSchoolSource(private val client: CanvasClient) : SchoolAssi
         return ApiResult.Success(notices)
     }
 
-    suspend fun fetchCourses(): ApiResult<List<SchoolCourseRecord>> {
-        val rows = when (val response = client.getList(ACTIVE_COURSES)) {
+    suspend fun fetchCourses(maxPages: Int = Int.MAX_VALUE): ApiResult<List<SchoolCourseRecord>> {
+        val rows = when (val response = client.getList(ACTIVE_COURSES, maxPages)) {
             is ApiResult.Success -> response.data
             is ApiResult.Failure -> return response
         }
@@ -72,12 +72,17 @@ internal class CanvasSchoolSource(private val client: CanvasClient) : SchoolAssi
         for (row in rows) {
             val id = row.id("id") ?: return invalidResponse()
             val name = row.text("name")?.takeUnless(String::isBlank) ?: return invalidResponse()
+            val term = row.get("term") as? JsonObject
             val course = SchoolCourseRecord(
                 externalId = id,
                 name = name,
                 url = "$CANVAS_WEB/courses/$id",
                 remoteUpdatedAt = row.text("updated_at")?.toInstant(),
-                term = (row.get("term") as? JsonObject)?.let(periods::get),
+                term = term?.let(periods::get),
+                cauTermKey = term?.academicTermMatch()?.let { match ->
+                    val (year, semester) = match.destructured
+                    if (semester == "1" || semester == "2") "$year-$semester" else null
+                },
             )
             if (courses.put(id, course) != null) return invalidResponse()
         }
@@ -87,13 +92,15 @@ internal class CanvasSchoolSource(private val client: CanvasClient) : SchoolAssi
     override suspend fun fetchChanges(
         externalCourseId: String,
         checkpoint: AssignmentCheckpoint?,
-    ): ApiResult<AssignmentDelta> {
+    ): ApiResult<AssignmentDelta> = fetchChanges(externalCourseId, checkpoint, Int.MAX_VALUE)
+
+    suspend fun fetchChanges(externalCourseId: String, checkpoint: AssignmentCheckpoint?, maxPages: Int): ApiResult<AssignmentDelta> {
         if (!canvasId.matches(externalCourseId)) return ApiResult.Failure(ApiErrorCode.INVALID_ARGUMENT, false)
         // The unfiltered course list gives the full set of assignments visible to this student.
         // Canvas applies the caller's assignment overrides to due_at and unlock_at.
         val resource = "/api/v1/courses/$externalCourseId/assignments"
         val path = "$resource?include%5B%5D=submission&override_assignment_dates=true&per_page=100"
-        val rows = when (val response = client.getList(path)) {
+        val rows = when (val response = client.getList(path, maxPages)) {
             is ApiResult.Success -> response.data
             is ApiResult.Failure -> return response
         }
@@ -119,13 +126,14 @@ internal class CanvasSchoolSource(private val client: CanvasClient) : SchoolAssi
 
 private val academicTerm = Regex("""(20\d{2})\s*(?:학년도|년도|년)?\s*[-./]?\s*(1|2|여름|겨울|하계|동계)\s*(?:계절)?\s*(?:학기)?""")
 
+private fun JsonObject.academicTermMatch() = text("name")?.trim()?.let(academicTerm::matchEntire)
+
 private fun JsonObject.date(key: String): Instant? = text(key)?.let { value ->
     value.toInstant() ?: value.toDateOnly()?.date?.atStartOfDay(seoul)?.toInstant()
 }
 
 private fun JsonObject.namedPeriod(): CourseTerm? {
-    val name = text("name")?.trim() ?: return null
-    val match = academicTerm.matchEntire(name) ?: return null
+    val match = academicTermMatch() ?: return null
     val year = match.groupValues[1].toInt()
     val fall = LocalDate.of(year, 9, 1)
     val spring = LocalDate.of(year, 3, 1)
@@ -168,6 +176,15 @@ private fun JsonObject.assignment(courseId: String): SchoolAssignmentRecord? {
             text("all_day_date")?.toDateOnly() ?: dueAt?.copy(time = null)
         } else {
             dueAt
+        },
+        canvasSubmission = when {
+            submission?.value("excused") == JsonPrimitive(true) -> "면제"
+            submission?.text("submitted_at")?.toInstant() != null -> "제출"
+            submission?.text("workflow_state") == "submitted" -> "제출"
+            submission?.text("workflow_state") == "pending_review" -> "검토 대기"
+            submission?.text("workflow_state") == "graded" -> "채점됨"
+            submission?.text("workflow_state") == "unsubmitted" -> "미제출"
+            else -> null
         },
         attachments = schoolFileLinks(),
         schoolCompleted = submission?.text("submitted_at")?.toInstant() != null ||
@@ -222,6 +239,7 @@ private fun SchoolAssignmentRecord.fingerprint(): String {
         availableAt?.toString(),
         dueAt?.toString(),
         schoolCompleted.toString(),
+        canvasSubmission,
     )) {
         values.add(field)
     }

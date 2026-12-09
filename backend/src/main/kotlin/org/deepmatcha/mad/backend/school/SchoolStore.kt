@@ -110,7 +110,7 @@ internal class SchoolStore(file: File) : SchoolAssignmentSyncStore {
                         syncEnabled = true,
                         sync = SyncStatus(SyncState.IDLE, null, null, null),
                     )
-                updated[course.id] = StoredCourse(course, existing?.checkpoint, record.term)
+                updated[course.id] = StoredCourse(course, existing?.checkpoint, record.term, record.cauTermKey)
             }
             val activeIds = if (replaceActiveRoster) ids.toSet() else current.activeCourseExternalIds
             current.copy(courses = updated, activeCourseExternalIds = activeIds) to ApiResult.Success(Unit)

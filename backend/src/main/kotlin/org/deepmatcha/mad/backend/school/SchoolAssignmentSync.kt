@@ -39,6 +39,8 @@ internal data class SchoolAssignmentRecord(
     val dueAt: KstMoment?,
     val schoolCompleted: Boolean,
     val attachments: List<org.deepmatcha.mad.contract.SchoolFileLink>? = null,
+    // Null in older stores and when Canvas withheld the current student's workflow.
+    val canvasSubmission: String? = null,
 )
 
 internal interface SchoolAssignmentSyncStore {

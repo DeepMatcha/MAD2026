@@ -16,7 +16,7 @@
 - 수집·AI의 불완전한 값은 nullable. 누락·충돌 사유는 `ReviewItem`에서 구분.
 - Notes는 과제/공지 기반 항목과 사용자 메모를 하나의 목록으로 제공하되, 날짜가 없는 메모를 허용함. Figma의 **No Dates** 항목은 null 날짜의 정상 표현이며, 무조건 분석 오류로 간주하지 않음.
 - Notes 폴더의 기본 이름은 학교 과목명에서 자동 생성/추천하고 사용자가 표시 이름을 변경할 수 있음. **학교 과목 원본명은 수정하지 않으며** 폴더 이름 override는 로컬에 보존함.
-- 시간표는 외부 시간표 서비스 연동 없이 **사용자가 매주 반복하는 수업을 직접 등록**함. 주말·겹치는 수업 모두 허용하고, 날짜 범위가 주어진 캘린더 조회에서는 시간표 항목을 해당 날짜의 수업으로 투영함.
+- 시간표는 매주 반복하는 수업을 직접 등록하거나 중앙대 공개 강의시간표에서 이번 학기의 분반을 골라 등록함. 주말·겹치는 수업 모두 허용하고, 날짜 범위가 주어진 캘린더 조회에서는 시간표 항목을 해당 날짜의 수업으로 투영함.
 - 인증 정보/API Key는 로컬 설정에 저장하고, 목록·상태 조회 DTO 및 로그에는 반환하지 않음. 저장 시 암호화 여부는 내부 구현상 보안 권고사항이며 사용자 UI/API 계약에 영향을 주지 않음.
 - `ApiErrorCode`: `INVALID_ARGUMENT`, `NOT_FOUND`, `UNAUTHENTICATED`, `AUTH_EXPIRED`, `FORBIDDEN`, `UNSUPPORTED`, `NETWORK`, `RATE_LIMIT`, `SOURCE_UNAVAILABLE`, `PARSE_FAILED`, `CONFLICT`, `CANCELLED`, `INTERNAL`.
 
@@ -116,13 +116,16 @@ eClass 계정에서는 학교 과목·자료, Notes 폴더·메모, 캘린더·�
 
 ### 2.3 직접 등록 시간표 (11/18 회의 확정)
 
-**기능 범위:** Everytime 시간표 API 연동은 사용하지 않고 사용자가 수업을 직접 입력한다. `TimetableEntry`는 매주 반복하는 원본 데이터이고, `observeCalendar()`는 요청한 기간에 해당하는 수업만 전개하여 `CalendarItem`으로 표시한다.
+**기능 범위:** 직접 입력과 중앙대 학부 공개 강의시간표 검색을 지원한다. 검색은 [중앙대 학사일정](https://www.cau.ac.kr/cms/FR_CON/index.do?MENU_ID=590)에 따라 한국 시간 기준 진행 중인 정규학기만 대상으로 한다. [공개 강의시간표](https://mportal.cau.ac.kr/std/usk/sUskSif001/search.do)에 교과목명과 캠퍼스로 조회하며, 사용자가 분반을 고르면 개강일부터 종강일 또는 기말시험 종료일까지 반복 수업을 등록한다. `TimetableEntry`는 매주 반복하는 원본 데이터이고, `observeCalendar()`는 요청한 기간에 해당하는 수업만 전개하여 `CalendarItem`으로 표시한다.
+
+eClass 연결 및 동기화 시 현재 정규학기의 활성 수강 과목을 양 캠퍼스의 공개 시간표와 대조한다. 필요하면 eClass 과목명의 분반까지 비교하며, 시간표 후보가 하나이고 모든 수업 시간을 확인한 경우에만 해당 과목에 연결해 저장한다. 공개 포털에는 검색용 과목명과 학기·캠퍼스만 전달한다. 기존에 입력한 시간표를 유지하고, 자동 등록한 항목을 지운 경우에는 같은 학기에 다시 추가하지 않는다. 분반이 여러 개이거나 시간이 미정이면 화면에서 직접 설정할 수 있다.
 
 | Function | args | return | 역할 |
 |---|---|---|---|
 | `observeTimetableEntries` | 없음 | `Flow<List<TimetableEntry>>` | 기기에 저장된 시간표 원본 목록. |
 | `getTimetableEntry` | `entryId: String` | `ApiResult<TimetableEntry>` | 시간표 항목 상세(수정 화면용). |
 | `createTimetableEntry` | `input: TimetableEntryInput` | `ApiResult<TimetableEntry>` | 직접 입력한 매주 반복 수업 저장. |
+| `importTimetableEntries` | `inputs: List<TimetableEntryInput>` | `ApiResult<Int>` | 한 분반의 반복 수업을 함께 저장하고 새 항목 수를 반환. 동일 항목은 한 번만 저장. |
 | `updateTimetableEntry` | `entryId: String, patch: TimetableEntryPatch` | `ApiResult<TimetableEntry>` | 시간표의 요일·시각·장소·반복 기간 수정. |
 | `deleteTimetableEntry` | `entryId: String` | `ApiResult<Unit>` | 반복 수업 항목 삭제. |
 
@@ -224,7 +227,8 @@ eClass 계정에서는 학교 과목·자료, Notes 폴더·메모, 캘린더·�
 | `settings()` | 서버 주소·선택 모델·키 저장 여부 |
 | `save(baseUrl, modelId, apiKey)` | `ApiResult<PersonalAiSettings>`. 빈 키는 키 제거, null은 같은 주소의 저장된 키 유지 |
 | `testConnection()` | `ApiResult<ConnectionTestResult>`. 서버 모델 목록 및 지정 모델 확인 |
-| `summarize(source)` | `ApiResult<String>`. 저장된 서버의 한국어 요약 |
+| `summarize(source)` | `ApiResult<String>`. 원문에 있는 근거 구절을 확인한 한국어 요약, 최대 세 항목 |
+| `askCanvas(question, account, demo, approved, stillApproved)` | `ApiResult<SchoolResearchResult>`. 현재 계정과 승인한 서버의 사용자 요청. 질문 시점 이후 확인한 과목 자료와 필요한 PDF를 사용하고, 조회 제한·실패를 답변에 표시한다. `stillApproved`는 계정·전송 동의가 계속 유효한지 검사한다. |
 | `researchSchool(goal, school)` | `ApiResult<SchoolResearchResult>`. 현재 계정에 동기화한 수업 자료의 답변 및 실제로 읽은 자료의 제목 |
 | `compareSchoolSchedules(goal, school, extraDocuments)` | 현재 학기 본문과 기기 PDF 중 모델이 연 문서에서 실제 원문을 검증하고 두 개 이상 자료의 비교 결과를 반환 |
 | `crawl(startUrl, goal, reader)` | `ApiResult<CrawlResult>`. 답변과 실제로 읽은 페이지 주소. Android의 `WebViewPageReader(context)`를 전달 |

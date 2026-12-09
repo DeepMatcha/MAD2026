@@ -12,11 +12,14 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.deepmatcha.mad.backend.school.CauTimetable
 import org.deepmatcha.mad.backend.school.awaitSchoolSync
 import org.deepmatcha.mad.backend.school.canvas.CanvasClient
 import org.deepmatcha.mad.backend.school.canvas.CanvasTransport
@@ -49,6 +52,7 @@ class CanvasAccountSession internal constructor(
     private val oauthBrokerId: String? = null,
     private val refreshOAuth: (suspend (String) -> ApiResult<CanvasOAuthTokens>)? = null,
     private val clock: Clock = Clock.systemUTC(),
+    private val timetable: CauTimetable? = context?.let { CauTimetable() },
 ) {
     constructor(
         context: Context,
@@ -230,6 +234,7 @@ class CanvasAccountSession internal constructor(
                 File(storage.directory, "school-" + saved.account + ".json"),
                 CoroutineScope(scope.coroutineContext + job + Dispatchers.IO),
                 canvasClient(current), context = context,
+                ownsProfile = { id -> current.credential?.account == CanvasSessionStorage.accountKey(id) },
                 schedule = { interval ->
                     withContext(Dispatchers.IO) {
                         mutex.withLock {
@@ -350,7 +355,14 @@ class CanvasAccountSession internal constructor(
             is ApiResult.Success -> result.data.filter { it.syncEnabled }
         }
         if (courses.isEmpty()) return ApiResult.Success(Unit)
-        val completed = when (val result = backend.sync.awaitSchoolSync(courses.map { it.id })) {
+        return coroutineScope {
+            timetable?.let { client -> launch { backend.refreshTimetable(client) } }
+            syncCourseContent(backend, courses.map { it.id })
+        }
+    }
+
+    private suspend fun syncCourseContent(backend: CanvasSchoolBackend, courseIds: List<String>): ApiResult<Unit> {
+        val completed = when (val result = backend.sync.awaitSchoolSync(courseIds)) {
             is ApiResult.Failure -> return result
             is ApiResult.Success -> result.data
         }
@@ -358,10 +370,10 @@ class CanvasAccountSession internal constructor(
         // The profile was verified for this session. CAU also uses 401 for individual course permissions.
         val courseError = { code: ApiErrorCode -> if (code == ApiErrorCode.UNAUTHENTICATED) ApiErrorCode.FORBIDDEN else code }
         var error = completed.errorCode?.let(courseError)
-        for (course in courses) {
-            val notices = backend.refreshNotices(course.id)
+        for (courseId in courseIds) {
+            val notices = backend.refreshNotices(courseId)
             if (notices is ApiResult.Failure && error == null) error = courseError(notices.code)
-            val documents = backend.refreshDocuments(course.id)
+            val documents = backend.refreshDocuments(courseId)
             if (documents is ApiResult.Failure && error == null) error = courseError(documents.code)
         }
         return if (error == null) ApiResult.Success(Unit) else ApiResult.Failure(error, error != ApiErrorCode.FORBIDDEN)

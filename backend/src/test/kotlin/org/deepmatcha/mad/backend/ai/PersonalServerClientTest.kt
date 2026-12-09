@@ -9,29 +9,33 @@ import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PersonalServerClientTest {
     @Test
-    fun `configuration normalizes v1 and restricts unencrypted traffic to keyless local hosts`() {
+    fun `configuration accepts HTTP and HTTPS endpoints with optional credentials`() {
         val client = PersonalServerClient()
         assertEquals(
             "https://ai.example.test/proxy/v1",
             client.validate(" https://ai.example.test/proxy/v1/ ", "", "").success().baseUrl,
         )
-        for (server in listOf("127.0.0.1", "[::1]", "192.168.10.2", "[fd12::1]", "localhost")) {
-            assertEquals("http://$server:1234/v1", client.validate("http://$server:1234", "", null).success().baseUrl)
+        for (host in listOf("127.0.0.1", "[::1]", "192.168.10.2", "[fd12::1]", "localhost", "ai.example.test")) {
+            for (key in listOf("", "sample-key")) {
+                val config = client.validate("HTTP://$host:1234/proxy/", key, null).success()
+                assertEquals("http://$host:1234/proxy/v1", config.baseUrl)
+                assertEquals(key, config.key)
+            }
         }
         val invalid = listOf(
-            "http://192.168.1.1" to "sample-key",
-            "http://192.169.1.1" to "",
-            "http://[fc::1]" to "",
-            "http://host.example.test" to "",
-            "https://user@host.example.test" to "",
-            "https://host.example.test/?trace=1" to "",
-            "https://host.example.test/proxy/%2e%2e" to "",
+            "ftp://host.example.test" to "",
+            "http:///path" to "",
+            "http://host.example.test:0" to "",
+            "http://host.example.test:65536" to "",
+            "http://user@host.example.test" to "",
+            "http://host.example.test/?trace=1" to "",
+            "http://host.example.test/#fragment" to "",
+            "http://host.example.test/proxy/%2e%2e" to "",
             "https://host.example.test" to "invalid\nkey",
         )
         for ((url, key) in invalid) {
@@ -91,9 +95,17 @@ class PersonalServerClientTest {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/v1/models") { exchange ->
             exchange.use {
-                assertNull(exchange.requestHeaders.getFirst("Authorization"))
+                assertEquals("Bearer sample-key", exchange.requestHeaders.getFirst("Authorization"))
                 exchange.responseHeaders.set("Location", "/other")
                 exchange.sendResponseHeaders(302, -1)
+            }
+        }
+        server.createContext("/v1/chat/completions") { exchange ->
+            exchange.use {
+                assertEquals("POST", exchange.requestMethod)
+                assertEquals("Bearer sample-key", exchange.requestHeaders.getFirst("Authorization"))
+                exchange.responseHeaders.set("Location", "/other")
+                exchange.sendResponseHeaders(307, -1)
             }
         }
         server.createContext("/other") { exchange ->
@@ -105,8 +117,10 @@ class PersonalServerClientTest {
         server.start()
         try {
             val client = PersonalServerClient()
-            val localhost = client.validate("http://127.0.0.1:${server.address.port}", "", null).success()
+            val localhost = client.validate("http://127.0.0.1:${server.address.port}", "sample-key", "sample-model").success()
             assertEquals(ApiErrorCode.SOURCE_UNAVAILABLE, client.test(localhost).success().errorCode)
+            val generation = client.generate(localhost, "sample prompt") as ApiResult.Failure
+            assertEquals(ApiErrorCode.SOURCE_UNAVAILABLE, generation.code)
             assertEquals(0, redirected.get())
         } finally {
             server.stop(0)

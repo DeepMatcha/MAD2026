@@ -69,7 +69,8 @@ internal suspend fun downloadCanvasPdf(context: Context, course: String, id: Str
                         if (connection.contentLengthLong > MAX_PDF_BYTES) return@withContext pdfError("document_too_large")
                         return@withContext readPdfDocument(context) { connection.inputStream }
                     }
-                    401, 403, 404 -> return@withContext pdfError("pdf_access")
+                    401 -> return@withContext if (atSchool) canvasHttpUnauthorized() else pdfError("pdf_access")
+                    403, 404 -> return@withContext pdfError("pdf_access")
                     else -> return@withContext ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, status >= 500, "pdf_unavailable")
                 }
             } finally {

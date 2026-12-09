@@ -10,6 +10,7 @@ gson = "2.11.0"
 junit = "4.13.2"
 google-auth = "21.4.0"
 litert-lm = "0.16.1" # ABI and Kotlin 2.2 compatible runtime for the optional device adapter.
+markwon = "4.6.2"
 
 [libraries]
 google-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "google-auth" }
@@ -28,6 +29,8 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 junit = { module = "junit:junit", version.ref = "junit" }
 litert-lm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litert-lm" }
+markwon-core = { module = "io.noties.markwon:core", version.ref = "markwon" }
+markwon-tables = { module = "io.noties.markwon:ext-tables", version.ref = "markwon" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

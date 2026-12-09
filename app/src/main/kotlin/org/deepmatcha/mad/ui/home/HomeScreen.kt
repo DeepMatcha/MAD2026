@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +37,7 @@ import org.deepmatcha.mad.LatestNoticeBrief
 import org.deepmatcha.mad.LatestNoticeState
 import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.NoticeSummaryOrigin
+import org.deepmatcha.mad.SummaryProvider
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.CalendarItemPatch
@@ -57,6 +59,7 @@ import java.time.ZoneId
 @Composable
 private fun NoticeSummaryCard(
     state: LatestNoticeState,
+    courseNames: Map<String, String>,
     onRetry: () -> Unit,
     onSummarize: (LatestNoticeBrief?) -> Unit,
 ) {
@@ -65,6 +68,8 @@ private fun NoticeSummaryCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.latest_notice_summary), fontWeight = FontWeight.Bold)
             if (brief != null) {
+                Text(stringResource(R.string.summary_course, courseNames[brief.courseId]?.takeIf(String::isNotBlank) ?: stringResource(R.string.unknown_course_name)),
+                    style = MaterialTheme.typography.labelMedium)
                 Text(brief.title, fontWeight = FontWeight.SemiBold)
                 Text(brief.line.text)
                 Text(
@@ -114,11 +119,16 @@ internal fun HomeScreen(
     val app = context.applicationContext as MadApplication
     val dependencies = remember(app) { app.dependencies }
     val latestNotice by app.latestNoticeSummary.collectAsState()
+    val usage by app.aiUsage.collectAsState()
     val owner = app.noticeOwner
     val state = latestNotice
     val notice = when {
         owner == null -> LatestNoticeState.Empty
-        state is LatestNoticeState.Ready && state.owner != owner -> LatestNoticeState.Loading
+        state is LatestNoticeState.Ready && (state.owner != owner || when (state.brief.line.origin) {
+            NoticeSummaryOrigin.ON_DEVICE -> usage.activeProvider != SummaryProvider.DEVICE
+            NoticeSummaryOrigin.PERSONAL_SERVER -> usage.activeProvider != SummaryProvider.SERVER
+            NoticeSummaryOrigin.EXCERPT -> false
+        }) -> LatestNoticeState.Loading
         else -> state
     }
 
@@ -312,7 +322,7 @@ internal fun HomeScreen(
             TextButton(onClick = onSettingsClick) {
                 Text(if (isDemo) "Demo account" else "School account")
             }
-            NoticeSummaryCard(notice, app::noticeSettingsChanged, onQuickSummary)
+            NoticeSummaryCard(notice, courseNames, app::noticeSettingsChanged, onQuickSummary)
         }
 
         item {
