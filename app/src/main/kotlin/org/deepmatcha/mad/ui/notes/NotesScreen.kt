@@ -695,7 +695,7 @@ fun NotesScreen(
                                 it.folderId == note.folderId
                             }
                             ?.displayName
-                            ?: "User Notes"
+                            ?: "Unsorted"
 
                         val canDelete =
                             note.id in deletableNoteIds
@@ -732,6 +732,7 @@ fun NotesScreen(
                             TaskCard(
                                 date = note.dateAt?.date,
                                 headerTitle = folderName,
+                                headerDateText = formatNoteDateTime(note.dateAt),
                                 showCount = false,
                                 modifier = Modifier.weight(1f),
                                 faded = note.isNoteOverdue(nowKst),

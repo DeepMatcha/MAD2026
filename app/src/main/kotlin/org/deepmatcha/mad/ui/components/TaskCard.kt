@@ -55,6 +55,7 @@ fun TaskCard(
     onToggleCompleted: (String, Boolean) -> Unit = { _, _ -> },
     onEditClick: (String) -> Unit = {},
     headerTitle: String? = null,
+    headerDateText: String? = null,
     showCount: Boolean = true,
     faded: Boolean = false
 ) {
@@ -98,7 +99,7 @@ fun TaskCard(
                 }
 
                 Text(
-                    text = date?.format(
+                    text = headerDateText ?: date?.format(
                         DateTimeFormatter.ofPattern(
                             "EEE, MMM d",
                             Locale.ENGLISH

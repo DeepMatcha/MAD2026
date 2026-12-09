@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -39,6 +41,7 @@ import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.NoticeSummaryOrigin
 import org.deepmatcha.mad.SummaryProvider
 import org.deepmatcha.mad.contract.ApiResult
+import org.deepmatcha.mad.contract.AppSettings
 import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.CalendarItemPatch
 import org.deepmatcha.mad.contract.CalendarKind
@@ -51,6 +54,7 @@ import org.deepmatcha.mad.ui.calendar.formatEventSubtitle
 import org.deepmatcha.mad.ui.components.Calendar
 import org.deepmatcha.mad.ui.components.TaskCard
 import org.deepmatcha.mad.ui.components.TaskUiModel
+import org.deepmatcha.mad.ui.settings.filterCompletedCalendarItems
 import org.deepmatcha.mad.ui.theme.MoaBlue
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.LocalDate
@@ -106,6 +110,7 @@ internal fun HomeScreen(
     isDemo: Boolean,
     onQuickSummary: (LatestNoticeBrief?) -> Unit,
     onSettingsClick: () -> Unit,
+    onAccountClick: () -> Unit,
     modifier: Modifier = Modifier,
     onTaskClick: (String) -> Unit = {},
     onLocalNoteClick: (String) -> Unit = {},
@@ -181,6 +186,10 @@ internal fun HomeScreen(
         dependencies.calendar.observeWorkSummary(summaryRange)
     }.collectAsState(initial = WorkSummary(0, 0, 0, 0))
 
+    val appSettings by remember(dependencies) {
+        dependencies.settings.observeSettings()
+    }.collectAsState(initial = AppSettings())
+
     val loadedChanges by remember(dependencies) {
         dependencies.calendar.observePendingChanges()
     }.collectAsState(initial = null)
@@ -197,7 +206,10 @@ internal fun HomeScreen(
     val localNoteIds = localNotesById.keys
     val folderNames = folders.associate { it.folderId to it.displayName }
     val courseNames = courses.associate { it.id to it.name }
-    val homeItems = calendarItems.orEmpty().filter { it.kind != CalendarKind.CLASS && !it.hidden }
+    val homeItems = filterCompletedCalendarItems(
+        items = calendarItems.orEmpty().filter { it.kind != CalendarKind.CLASS && !it.hidden },
+        showCompleted = appSettings.showCompletedItems,
+    )
     val pendingChanges = loadedChanges.orEmpty()
 
     val markedDates = homeItems.map {
@@ -270,20 +282,24 @@ internal fun HomeScreen(
                     Text(
                         text = if (isDemo) "Hi, Serena!" else "나의 일정",
                         color = Color(0xFF171923),
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Text(
                         text = "Here's your day at a glance",
                         color = Color(0xFF9297A2),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -317,9 +333,24 @@ internal fun HomeScreen(
                             modifier = Modifier.size(24.dp)
                         )
                     }
+
+                    IconButton(
+                        onClick = onSettingsClick,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFEEF3FA))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "Open settings",
+                            tint = Color(0xFF4F73B5),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
-            TextButton(onClick = onSettingsClick) {
+            TextButton(onClick = onAccountClick) {
                 Text(if (isDemo) "Demo account" else "School account")
             }
             NoticeSummaryCard(notice, courseNames, app::noticeSettingsChanged, onQuickSummary)

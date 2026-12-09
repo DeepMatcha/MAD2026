@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.ui.notes
 
+import android.app.TimePickerDialog
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -47,6 +49,7 @@ import org.deepmatcha.mad.ui.theme.MoaBlue
 import org.deepmatcha.mad.ui.theme.MoaRed
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -99,6 +102,10 @@ fun NoteEditorScreen(
         mutableStateOf<Long?>(null)
     }
 
+    var selectedTimeMinutes by rememberSaveable {
+        mutableStateOf<Int?>(null)
+    }
+
     var visibleMonthEpochDay by rememberSaveable {
         mutableLongStateOf(
             today.withDayOfMonth(1).toEpochDay()
@@ -141,6 +148,11 @@ fun NoteEditorScreen(
     val selectedDate = selectedDateEpochDay?.let {
         LocalDate.ofEpochDay(it)
     }
+
+    val selectedTime = resolveEffectiveNoteTime(
+        date = selectedDate,
+        time = selectedTimeMinutes?.let { LocalTime.of(it / 60, it % 60) }
+    )
 
     Column(
         modifier = modifier
@@ -238,7 +250,7 @@ fun NoteEditorScreen(
 
                         Text(
                             text = selectedFolder?.displayName
-                                ?: "User File",
+                                ?: "Unsorted",
                             modifier = Modifier.weight(1f),
                             color = EditorGray,
                             fontSize = 14.sp,
@@ -265,7 +277,7 @@ fun NoteEditorScreen(
                                 .verticalScroll(rememberScrollState())
                         ) {
                             FolderOption(
-                                label = "Just Notes",
+                                label = "Unsorted",
                                 selected = selectedFolderId == null,
                                 onClick = {
                                     selectedFolderId = null
@@ -325,12 +337,7 @@ fun NoteEditorScreen(
                         Spacer(Modifier.width(12.dp))
 
                         Text(
-                            text = selectedDate?.format(
-                                DateTimeFormatter.ofPattern(
-                                    "EEE, MMM d",
-                                    Locale.ENGLISH
-                                )
-                            ) ?: "No date",
+                            text = formatNoteEditorDateTime(selectedDate, selectedTime),
                             modifier = Modifier.weight(1f),
                             color = EditorGray,
                             fontSize = 14.sp,
@@ -374,6 +381,7 @@ fun NoteEditorScreen(
                                         )
                                         .clickable {
                                             selectedDateEpochDay = null
+                                            selectedTimeMinutes = null
                                             isDateExpanded = false
                                         }
                                         .padding(horizontal = 14.dp),
@@ -424,6 +432,64 @@ fun NoteEditorScreen(
                                 isDateExpanded = false
                             }
                         )
+                    }
+                }
+            }
+
+            if (selectedDate != null) {
+                Spacer(Modifier.height(12.dp))
+
+                EditorFieldCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val initial = selectedTime ?: LocalTime.of(14, 0)
+                                TimePickerDialog(
+                                    context,
+                                    { _, hour, minute ->
+                                        selectedTimeMinutes = hour * 60 + minute
+                                    },
+                                    initial.hour,
+                                    initial.minute,
+                                    true
+                                ).show()
+                            }
+                            .padding(
+                                horizontal = 16.dp,
+                                vertical = 14.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = if (selectedTime != null) MoaBlue else Color(0xFF777777),
+                            modifier = Modifier.size(23.dp)
+                        )
+
+                        Spacer(Modifier.width(12.dp))
+
+                        Text(
+                            text = selectedTime?.format(NoteTimeFormat) ?: "Add time",
+                            modifier = Modifier.weight(1f),
+                            color = if (selectedTime != null) EditorText else EditorGray,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        if (selectedTime != null) {
+                            Text(
+                                text = "Clear",
+                                color = EditorGray,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { selectedTimeMinutes = null }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -514,7 +580,7 @@ fun NoteEditorScreen(
                                     dateAt = selectedDate?.let {
                                         KstMoment(
                                             date = it,
-                                            time = null
+                                            time = selectedTime
                                         )
                                     }
                                 )
