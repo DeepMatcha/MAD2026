@@ -211,8 +211,8 @@ fun TimetableRegisterScreen(
             courseName = lookupTitle,
             onClose = { lookupOpen = false },
             onImported = { count ->
-                importMessage = if (count == 0) "이 분반의 수업 시간이 이미 등록되어 있습니다."
-                else "수업 시간 ${count}개를 등록했습니다."
+                importMessage = if (count == 0) "This section is already on your timetable."
+                else "Added ${count} class meetings to your timetable."
                 lookupOpen = false
             },
         )
@@ -364,7 +364,7 @@ private fun CourseList(
             lineHeight = 19.sp
         )
         TextButton(onClick = { onLookup(null, "") }, modifier = Modifier.padding(horizontal = 16.dp)) {
-            Text("중앙대 강의시간표 검색")
+            Text("Search CAU timetable")
         }
         importMessage?.let {
             Text(it, modifier = Modifier.padding(horizontal = 24.dp), color = BodyGray, fontSize = 13.sp)
@@ -527,7 +527,7 @@ private fun ClassRowCard(
                 )
             }
             if (onLookup != null) {
-                TextButton(onClick = onLookup) { Text("과목명으로 검색") }
+                TextButton(onClick = onLookup) { Text("Search by course name") }
             }
         }
 

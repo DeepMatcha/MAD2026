@@ -63,13 +63,13 @@ internal fun CauTimetableDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
-        title = { Text("중앙대 강의시간표 검색") },
+        title = { Text("Search CAU timetable") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(80); clearResults() },
-                    label = { Text("교과목명") },
+                    label = { Text("Course name") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     enabled = !busy,
@@ -79,7 +79,7 @@ internal fun CauTimetableDialog(
                         FilterChip(
                             selected = campus == option,
                             onClick = { campus = option; clearResults() },
-                            label = { Text(if (option == CauCampus.SEOUL) "서울" else "다빈치") },
+                            label = { Text(if (option == CauCampus.SEOUL) "Seoul" else "Da Vinci") },
                             enabled = !busy,
                         )
                     }
@@ -93,20 +93,20 @@ internal fun CauTimetableDialog(
                             when (val result = client.search(name, campus)) {
                                 is ApiResult.Success -> matches = result.data
                                 is ApiResult.Failure -> message = if (result.detail == "cau_term_inactive") {
-                                    "현재 진행 중인 학부 정규학기를 확인할 수 없습니다."
-                                } else "강의시간표를 불러오지 못했습니다. 다시 검색해 주세요."
+                                    "Could not identify the current undergraduate semester."
+                                } else "Could not load the timetable. Search again."
                             }
                             busy = false
                         }
                     },
                     enabled = name.isNotBlank() && !busy,
-                ) { Text("과목 검색") }
+                ) { Text("Search courses") }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 message?.let { Text(it) }
                 matches?.let { result ->
                     val term = result.term
-                    Text("${term.year}학년도 ${term.semester}학기 · ${term.start} ~ ${term.end}")
-                    if (result.lectures.isEmpty()) Text("해당 학기에 일치하는 강좌가 없습니다.")
+                    Text("Semester ${term.semester}, ${term.year} · ${term.start} to ${term.end}")
+                    if (result.lectures.isEmpty()) Text("No matching courses this semester.")
                     LazyColumn(Modifier.heightIn(max = 255.dp)) {
                         items(result.lectures) { lecture ->
                             val sameCourse = courseId == null || linkedCourse.matches(lecture)
@@ -123,13 +123,13 @@ internal fun CauTimetableDialog(
                                         Text(lecture.department, style = MaterialTheme.typography.bodySmall)
                                     }
                                     if (lecture.meetings.isEmpty()) {
-                                        Text("시간을 확인할 수 없어 직접 등록해야 합니다.", style = MaterialTheme.typography.bodySmall)
+                                        Text("Class times are unavailable. Add them manually.", style = MaterialTheme.typography.bodySmall)
                                     }
                                     if (!sameCourse) {
-                                        Text("연결된 과목명 또는 분반과 다릅니다.", style = MaterialTheme.typography.bodySmall)
+                                        Text("This course or section does not match the linked course.", style = MaterialTheme.typography.bodySmall)
                                     }
                                     lecture.meetings.forEach { meeting ->
-                                        val day = "월화수목금토일"[meeting.day.value - 1]
+                                        val day = meeting.day.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
                                         val display = "$day ${meeting.start}–${meeting.end}"
                                         Text(listOfNotNull(display, meeting.room).joinToString(" · "),
                                             style = MaterialTheme.typography.bodySmall)
@@ -151,15 +151,15 @@ internal fun CauTimetableDialog(
                         when (val result = client.addToTimetable(timetable, lecture, courseId)) {
                             is ApiResult.Success -> onImported(result.data)
                             is ApiResult.Failure -> {
-                                message = "등록하지 못했습니다. 현재 학기의 강좌를 다시 확인해 주세요."
+                                message = "Could not add this section. Check the current semester and try again."
                                 busy = false
                             }
                         }
                     }
                 },
                 enabled = selected != null && !busy,
-            ) { Text("선택한 분반 등록") }
+            ) { Text("Add selected section") }
         },
-        dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("닫기") } },
+        dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Close") } },
     )
 }

@@ -40,7 +40,7 @@ class CanvasQuestionTest {
         }
         override suspend fun lectures(course: Course): ApiResult<List<String>> {
             calls += "videos:${course.id}"
-            return ApiResult.Success(listOf("Week 1 · 동영상 파일"))
+            return ApiResult.Success(listOf("Week 1 · Video file"))
         }
         override suspend fun files(course: Course): ApiResult<List<CanvasQuestionPdf>> {
             calls += "files:${course.id}"
@@ -63,7 +63,7 @@ class CanvasQuestionTest {
         assertFalse(request.has("tools"))
         assertTrue(request.toString().contains("과제 A · 마감 표시 없음 · Canvas 제출 상태 미제출"))
         assertTrue(request.toString().contains("과제 B · 마감 표시 없음 · Canvas 제출 상태 미확인"))
-        assertTrue(answer.answer.contains("시청 진도"))
+        assertTrue(answer.answer.contains("watch progress"))
         assertTrue(opened.isEmpty())
     }
 
@@ -111,12 +111,16 @@ class CanvasQuestionTest {
         }
         val noModel = PersonalServerClient { _, _, _ -> error("Unexpected model discovery or chat") }
         val discover = PersonalServerConfig(config.baseUrl, null, "")
-        for (question in listOf("합성과목 Calendar.pdf 본문 요약", "합성과목 공지에 첨부된 Calendar.pdf 본문 요약")) {
+        for (question in listOf(
+            "합성과목 Calendar.pdf 본문 요약",
+            "합성과목 공지에 첨부된 Calendar.pdf 본문 요약",
+            "Read the PDF attached to the announcement in 합성과목.",
+        )) {
             opened.clear()
             val result = answerCanvasQuestion(noModel, discover, question, source, { true }, now)
             val answer = (result as ApiResult.Success).data
             assertEquals(listOf(sheet.id), opened)
-            assertTrue(answer.answer.contains("PDF 본문을 확인할 수 없어"))
+            assertTrue(answer.answer.contains("Could not verify the requested PDF text"))
             assertFalse(Regex("""\d+\s*쪽""").containsMatchIn(answer.answer))
             assertFalse(answer.sources.any { it.contains("Calendar.pdf") })
         }
@@ -132,7 +136,7 @@ class CanvasQuestionTest {
         val result = answerCanvasQuestion(noModel, PersonalServerConfig(config.baseUrl, null, ""),
             "합성과목 PDF 본문 요약", source, { true }, now)
         val answer = (result as ApiResult.Success).data
-        assertTrue(answer.answer.contains("PDF 본문을 확인할 수 없어"))
+        assertTrue(answer.answer.contains("Could not verify the requested PDF text"))
         assertTrue(opened.isEmpty())
     }
 
@@ -166,7 +170,7 @@ class CanvasQuestionTest {
         val result = answerCanvasQuestion(client, config, "합성과목 모든 PDF 본문 비교", source, { true }, now)
         val answer = (result as ApiResult.Success).data
         assertEquals(setOf(sheet.id, other.id), opened.toSet())
-        assertTrue(answer.answer.contains("PDF 본문을 확인할 수 없어"))
+        assertTrue(answer.answer.contains("Could not verify the requested PDF text"))
         assertFalse(answer.answer.contains("99쪽"))
         assertFalse(answer.answer.contains("가상 평가일"))
         assertFalse(answer.sources.any { it.contains("Calendar.pdf") || it.contains("Other.pdf") })
@@ -202,7 +206,7 @@ class CanvasQuestionTest {
         assertEquals(1, opened.size)
         assertEquals(3, requests.size)
         assertTrue(requests.last().toString().contains("다른 PDF를 열어"))
-        assertTrue((result as ApiResult.Success).data.answer.contains("전체 비교 결과는 미확인"))
+        assertTrue((result as ApiResult.Success).data.answer.contains("The full comparison is unverified"))
     }
 
     @Test fun comparisonWithOneAvailablePdfShowsCoverageWithoutToolUse() = runBlocking {
@@ -211,7 +215,7 @@ class CanvasQuestionTest {
         }
         val result = answerCanvasQuestion(model(), config, "합성과목 모든 PDF 비교", source, { true }, now)
         assertFalse(requests.single().has("tools"))
-        assertTrue((result as ApiResult.Success).data.answer.contains("전체 비교 결과는 미확인"))
+        assertTrue((result as ApiResult.Success).data.answer.contains("The full comparison is unverified"))
     }
 
     @Test fun partialFailureReportsUnknownAndLossOfApprovalAfterPartialRefreshSendsNothing() = runBlocking {
@@ -221,8 +225,8 @@ class CanvasQuestionTest {
         }
         val partial = answerCanvasQuestion(model(), config, "과제 제출 여부", source, { true }, now)
         val answer = (partial as ApiResult.Success).data.answer
-        assertTrue(answer.contains("두번째과목 · 과제 · 최신 자료 확인 실패"))
-        assertFalse(requests.single().toString().contains("두번째과목 · 과제 (0개)"))
+        assertTrue(answer.contains("두번째과목 · Assignments · Could not verify current data"))
+        assertFalse(requests.single().toString().contains("두번째과목 · Assignments (0개)"))
         requests.clear()
         var approved = true
         val revoked = object : Fixture() {
@@ -249,7 +253,7 @@ class CanvasQuestionTest {
             override suspend fun courses(since: Instant) = ApiResult.Success(listOf(alpha.copy(syncEnabled = false), beta))
         }
         val result = answerCanvasQuestion(model(), config, "합성과목의 과제 제출", source, { true }, now)
-        assertTrue((result as ApiResult.Success).data.answer.contains("동기화를 끈 과목"))
+        assertTrue((result as ApiResult.Success).data.answer.contains("Courses with sync turned off"))
         assertTrue(calls.isEmpty())
         assertTrue(requests.isEmpty())
     }

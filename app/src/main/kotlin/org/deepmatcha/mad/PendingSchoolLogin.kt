@@ -18,9 +18,9 @@ internal class PendingSchoolLogin private constructor(private val state: String,
         is ApiResult.Success -> when (val connected = connect(issued.data)) {
             // The exchange already consumed the one-use code, even if the account could not be connected.
             is ApiResult.Failure -> SchoolLoginUi(message = if (connected.retryable) {
-                "학교 계정 정보를 확인하지 못했습니다. 잠시 후 학교 계정으로 다시 로그인해 주세요."
+                "Could not verify the school account. Try signing in again."
             } else connected.schoolLoginMessage())
-            is ApiResult.Success -> SchoolLoginUi(message = "학교 계정을 연결했습니다.")
+            is ApiResult.Success -> SchoolLoginUi(message = "School account connected.")
         }
     }
 
@@ -40,10 +40,10 @@ internal class PendingSchoolLogin private constructor(private val state: String,
 }
 
 internal fun ApiResult.Failure.schoolLoginMessage(): String = when {
-    detail == "school_login_pending" -> "아직 학교의 승인이 도착하지 않았습니다."
-    code == ApiErrorCode.FORBIDDEN -> "학교 계정 연결이 승인되지 않았습니다."
+    detail == "school_login_pending" -> "Waiting for school account approval."
+    code == ApiErrorCode.FORBIDDEN -> "The school account connection was denied."
     code == ApiErrorCode.AUTH_EXPIRED || code == ApiErrorCode.INVALID_ARGUMENT ->
-        "학교 로그인 요청이 만료되었거나 유효하지 않습니다. 다시 시작해 주세요."
-    code == ApiErrorCode.RATE_LIMIT -> "요청이 많습니다. 잠시 후 다시 시도해 주세요."
-    else -> "학교 계정 연결을 완료할 수 없습니다. 네트워크 상태를 확인하고 다시 시도해 주세요."
+        "The sign-in request expired or is invalid. Start again."
+    code == ApiErrorCode.RATE_LIMIT -> "Too many requests. Try again shortly."
+    else -> "Could not connect the school account. Check your connection and try again."
 }

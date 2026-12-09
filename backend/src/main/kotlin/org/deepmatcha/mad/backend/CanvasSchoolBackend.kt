@@ -196,7 +196,7 @@ class CanvasSchoolBackend private constructor(
         }
 
         override fun attachment(course: Course, file: SchoolFileLink) =
-            CanvasQuestionPdf("pdf:${course.id}:${file.id}", file.name ?: "첨부 PDF") {
+            CanvasQuestionPdf("pdf:${course.id}:${file.id}", file.name ?: "PDF attachment") {
                 val remote = course.source.externalId
                 if (remote == null || !current(course)) missingCourse()
                 else when (val result = documents.readConfirmedPdf(remote, file.id)) {

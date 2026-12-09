@@ -101,41 +101,41 @@ internal fun SchoolConnectionScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (onBack != null) {
-            TextButton(onClick = onBack) { Text("홈으로 돌아가기") }
+            TextButton(onClick = onBack) { Text("Back to Home") }
         }
         Text(
             when {
-                inDemo -> "데모 계정"
-                connected -> "학교 계정"
-                else -> "학교 계정 연결"
+                inDemo -> "Demo account"
+                connected -> "School account"
+                else -> "Connect school account"
             },
             style = MaterialTheme.typography.headlineMedium
         )
         when {
             inDemo -> {
-                Text("예시 과목과 과제를 사용 중입니다.")
-                OutlinedButton(onClick = onExitDemo) { Text("데모 종료") }
+                Text("You are using sample courses and assignments.")
+                OutlinedButton(onClick = onExitDemo) { Text("Exit demo") }
             }
             else -> {
                 if (connected) {
-                    Text(if (account.syncing) "학교 자료를 동기화하고 있습니다." else "이 기기에 eClass 계정이 연결되어 있습니다.")
+                    Text(if (account.syncing) "Syncing school materials…" else "An eClass account is connected on this device.")
                     Button(onClick = {
-                        runAction("학교 자료를 동기화했습니다.") { app.accountSession.refresh() }
-                    }, enabled = !busy) { Text("학교 자료 동기화") }
+                        runAction("School materials synced.") { app.accountSession.refresh() }
+                    }, enabled = !busy) { Text("Sync school materials") }
                 } else if (app.schoolLogin.configured) {
-                    Text("중앙대학교 포털 로그인 화면에서 ID와 비밀번호를 입력하고 eClass 연결을 승인해 주세요.")
+                    Text("Sign in to the CAU portal in your browser and approve the eClass connection.")
                 } else {
-                    Text("eClass 개인 설정에서 발급한 액세스 토큰으로 연결할 수 있습니다.")
+                    Text("Connect with an access token issued in your eClass account settings.")
                 }
                 if (app.schoolLogin.configured) {
                     if (browserLogin.pending) {
                         Button(onClick = { app.applicationScope.launch { app.schoolLogin.complete() } },
-                            enabled = !busy) { Text("학교 로그인 연결 확인") }
-                        TextButton(onClick = { app.schoolLogin.cancel() }, enabled = !busy) { Text("로그인 요청 취소") }
+                            enabled = !busy) { Text("Check sign-in status") }
+                        TextButton(onClick = { app.schoolLogin.cancel() }, enabled = !busy) { Text("Cancel sign-in") }
                     } else {
                         Button(onClick = { app.applicationScope.launch { app.schoolLogin.start(context.applicationContext) } },
                             enabled = !busy) {
-                            Text(if (connected) "학교 ID·비밀번호로 다시 연결" else "학교 ID·비밀번호로 로그인")
+                            Text(if (connected) "Reconnect with your school ID and password" else "Sign in with your school ID and password")
                         }
                     }
                     browserLogin.message?.let { Text(it) }
@@ -146,16 +146,16 @@ internal fun SchoolConnectionScreen(
                             addCategory(Intent.CATEGORY_BROWSABLE)
                         })
                     } catch (_: ActivityNotFoundException) {
-                        feedback = "eClass를 열 브라우저를 찾지 못했습니다."
+                        feedback = "Could not find a browser to open eClass."
                     }
-                }) { Text("학교 공식 eClass 열기") }
+                }) { Text("Open eClass website") }
                 if (!browserLogin.pending) {
-                    if (!connected && !tokenForm) Text("개인 액세스 토큰이 있다면 이 기기에서 직접 연결할 수도 있습니다.")
+                    if (!connected && !tokenForm) Text("You can also connect directly with a personal access token.")
                     if (tokenForm) {
                         PersonalTokenForm(
                             enabled = !busy,
                             onSubmit = { token ->
-                                runAction("학교 계정을 연결했습니다.", onSuccess = {
+                                runAction("School account connected.", onSuccess = {
                                     tokenForm = false
                                     onAccountChanged()
                                 }) { app.accountSession.connectToken(token) }
@@ -164,16 +164,16 @@ internal fun SchoolConnectionScreen(
                         )
                     } else {
                         OutlinedButton(onClick = { tokenForm = true }, enabled = !busy) {
-                            Text(if (connected) "새 토큰으로 다시 연결" else "eClass 액세스 토큰 입력")
+                            Text(if (connected) "Reconnect with a new token" else "Enter eClass access token")
                         }
                     }
                 }
                 if ((connected || account.error != null) && !browserLogin.pending) {
                     TextButton(onClick = {
-                        runAction("이 기기의 계정 연결을 해제했습니다.", onAccountChanged) {
+                        runAction("School account disconnected on this device.", onAccountChanged) {
                             app.accountSession.disconnect()
                         }
-                    }, enabled = !busy) { Text("이 기기에서 로그아웃") }
+                    }, enabled = !busy) { Text("Sign out on this device") }
                 }
             }
         }
@@ -191,15 +191,15 @@ internal fun SchoolConnectionScreen(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                feedback = "로컬 예시 데이터를 열지 못했습니다. 다시 시도해 주세요."
+                                feedback = "Could not open the local demo. Try again."
                             } finally {
                                 pending = false
                             }
                         }
                     }
-                }, enabled = !busy) { Text("기기에 저장되는 로컬 데모 열기") }
+                }, enabled = !busy) { Text("Open local demo") }
             }
-            TextButton(onClick = onDemoLogin, enabled = !busy) { Text("예시 데이터로 데모 로그인") }
+            TextButton(onClick = onDemoLogin, enabled = !busy) { Text("Continue with sample data") }
         }
     }
 }
@@ -221,8 +221,8 @@ private fun PersonalTokenForm(enabled: Boolean, onSubmit: (String) -> Unit, onDi
         }
     }
 
-    Text("Canvas 액세스 토큰", style = MaterialTheme.typography.titleMedium)
-    Text("본인 테스트용 토큰은 이 기기에 암호화해 보관합니다.")
+    Text("Canvas access token", style = MaterialTheme.typography.titleMedium)
+    Text("Your personal test token is encrypted and stored on this device.")
     AndroidView(
         modifier = Modifier.fillMaxWidth(),
         factory = { viewContext ->
@@ -235,7 +235,7 @@ private fun PersonalTokenForm(enabled: Boolean, onSubmit: (String) -> Unit, onDi
                 isSaveEnabled = false
                 isSaveFromParentEnabled = false
                 importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                hint = "Canvas 액세스 토큰 입력"
+                hint = "Enter Canvas access token"
                 doAfterTextChanged { hasText = !it.isNullOrBlank() }
                 field = this
             }
@@ -248,15 +248,15 @@ private fun PersonalTokenForm(enabled: Boolean, onSubmit: (String) -> Unit, onDi
             field?.text?.clear()
             onSubmit(token)
         }
-    }, enabled = enabled && hasText) { Text("이 기기에 계정 연결") }
-    TextButton(onClick = onDismiss, enabled = enabled) { Text("토큰 입력 닫기") }
+    }, enabled = enabled && hasText) { Text("Connect account on this device") }
+    TextButton(onClick = onDismiss, enabled = enabled) { Text("Close token form") }
 }
 
 private fun connectionError(code: ApiErrorCode): String = when (code) {
-    ApiErrorCode.UNAUTHENTICATED, ApiErrorCode.AUTH_EXPIRED -> "학교에서 토큰을 확인하지 못했습니다. 만료 여부를 확인하고 다시 연결해 주세요."
-    ApiErrorCode.FORBIDDEN -> "이 토큰에는 학교 자료를 읽을 권한이 없습니다."
-    ApiErrorCode.NETWORK, ApiErrorCode.SOURCE_UNAVAILABLE -> "eClass에 연결할 수 없습니다. 네트워크를 확인한 뒤 다시 시도해 주세요."
-    ApiErrorCode.RATE_LIMIT -> "eClass 요청이 많습니다. 잠시 후 다시 시도해 주세요."
-    ApiErrorCode.INVALID_ARGUMENT -> "입력한 Canvas 액세스 토큰을 확인해 주세요."
-    else -> "학교 계정 작업을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요."
+    ApiErrorCode.UNAUTHENTICATED, ApiErrorCode.AUTH_EXPIRED -> "eClass rejected the token. Check its expiration and reconnect."
+    ApiErrorCode.FORBIDDEN -> "This token does not have permission to read school materials."
+    ApiErrorCode.NETWORK, ApiErrorCode.SOURCE_UNAVAILABLE -> "Could not reach eClass. Check your connection and try again."
+    ApiErrorCode.RATE_LIMIT -> "eClass is receiving too many requests. Try again shortly."
+    ApiErrorCode.INVALID_ARGUMENT -> "Check the Canvas access token you entered."
+    else -> "Could not complete the school account request. Try again shortly."
 }

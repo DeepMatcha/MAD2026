@@ -68,7 +68,7 @@ class PendingSchoolLoginTest {
             connect = { tokens -> assertSame(issued, tokens); ApiResult.Success(Unit) },
         )
         assertFalse(result.pending)
-        assertEquals("학교 계정을 연결했습니다.", result.message)
+        assertEquals("School account connected.", result.message)
     }
 
     @Test fun denialAndAlreadyRedeemedCodeCannotBeRetried() = runBlocking {
@@ -76,7 +76,7 @@ class PendingSchoolLoginTest {
         val denied = pending.complete({ _, _ -> ApiResult.Failure(ApiErrorCode.FORBIDDEN, false) },
                                       { error("denied request must not connect") })
         assertFalse(denied.pending)
-        assertEquals("학교 계정 연결이 승인되지 않았습니다.", denied.message)
+        assertEquals("The school account connection was denied.", denied.message)
         val afterRedemption = pending.complete(
             { _, _ -> ApiResult.Success(CanvasOAuthTokens("test-access", "test-refresh", 3600)) },
             { ApiResult.Failure(ApiErrorCode.NETWORK, true) },

@@ -46,7 +46,7 @@ class PlannerAlarmReceiver : BroadcastReceiver() {
                     }
                 }
             }
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "일정 및 과제", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Schedules and assignments", NotificationManager.IMPORTANCE_DEFAULT))
             val permitted = manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE &&
                 (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
             var earliest = Long.MAX_VALUE
@@ -61,11 +61,11 @@ class PlannerAlarmReceiver : BroadcastReceiver() {
                     alert.at > now -> earliest = minOf(earliest, alert.at)
                     permitted -> {
                         val label = when (alert.kind) {
-                            AlertKind.DUE -> "과제 마감 알림"
-                            AlertKind.AVAILABLE -> "과제 이용 가능"
-                            AlertKind.NEW -> "새 과제"
-                            AlertKind.CLASS_CHANGE -> "수업 방식 변경"
-                            AlertKind.APPROVAL -> "날짜 변경 승인 요청"
+                            AlertKind.DUE -> "Assignment due"
+                            AlertKind.AVAILABLE -> "Assignment available"
+                            AlertKind.NEW -> "New assignment"
+                            AlertKind.CLASS_CHANGE -> "Class format changed"
+                            AlertKind.APPROVAL -> "Review date change"
                         }
                         val builder = Notification.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
                             .setContentTitle(label).setContentText(alert.title).setAutoCancel(true).setOnlyAlertOnce(true)

@@ -43,6 +43,10 @@ import org.deepmatcha.mad.ui.summary.summaryMarkdownRenderer
 import org.deepmatcha.mad.ui.theme.MoaTheme
 
 class SummaryActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withEnglishUi())
+    }
+
     private val model by lazy { ViewModelProvider(this)[SummaryViewModel::class.java] }
     private val summaryRenderer by lazy { summaryMarkdownRenderer(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

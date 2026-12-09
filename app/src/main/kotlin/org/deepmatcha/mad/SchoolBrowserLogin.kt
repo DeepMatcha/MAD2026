@@ -49,7 +49,7 @@ internal class SchoolBrowserLogin(
                         .putString("state", result.data.state).putString("verifier", verifier)
                         .putLong("expires", System.currentTimeMillis() + PendingSchoolLogin.LIFETIME_MS).commit()
                     if (!saved) {
-                        clear("로그인 요청을 이 기기에 저장할 수 없습니다.")
+                        clear("Could not save the sign-in request on this device.")
                         return
                     }
                     try {
@@ -57,9 +57,9 @@ internal class SchoolBrowserLogin(
                             addCategory(Intent.CATEGORY_BROWSABLE)
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         })
-                        mutableUi.value = SchoolLoginUi(pending = true, message = "학교 브라우저에서 로그인하고 연결을 승인해 주세요.")
+                        mutableUi.value = SchoolLoginUi(pending = true, message = "Sign in through your browser and approve the connection.")
                     } catch (_: ActivityNotFoundException) {
-                        clear("학교 로그인을 열 브라우저를 찾지 못했습니다.")
+                        clear("Could not find a browser for school sign-in.")
                     }
                 }
             }
@@ -76,7 +76,7 @@ internal class SchoolBrowserLogin(
             val pending = pendingLogin()
             if (pending == null) {
                 if (callback == null || mutableUi.value.pending) {
-                    clear("로그인 요청이 만료되었습니다. 다시 시작해 주세요.")
+                    clear("The sign-in request expired. Start again.")
                 }
                 return
             }

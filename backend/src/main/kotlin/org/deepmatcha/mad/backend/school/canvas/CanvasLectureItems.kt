@@ -48,7 +48,7 @@ internal suspend fun CanvasClient.fetchLectureItems(
                 is ApiResult.Failure -> {
                     val failure = courseFailure(files)
                     if (failure.blocksCanvasQuestion) return failure
-                    warnings += "동영상 파일 형식 확인 실패 (${failure.code.name})"
+                    warnings += "Could not verify video file types (${failure.code.name})."
                     videoFiles = emptyMap()
                     videoTypesUnavailable = true
                 }
@@ -63,25 +63,25 @@ internal suspend fun CanvasClient.fetchLectureItems(
             val file = videoFiles?.get(item.fileField("content_id"))
             val details = item.get("content_details") as? JsonObject
             val dates = listOfNotNull(
-                (details?.fileField("unlock_at") ?: module.fileField("unlock_at"))?.let { "공개 $it" },
-                details?.fileField("due_at")?.let { "기한 $it" }, details?.fileField("lock_at")?.let { "종료 $it" },
-                file?.fileField("updated_at")?.let { "수정 $it" },
+                (details?.fileField("unlock_at") ?: module.fileField("unlock_at"))?.let { "Available $it" },
+                details?.fileField("due_at")?.let { "Due $it" }, details?.fileField("lock_at")?.let { "Closes $it" },
+                file?.fileField("updated_at")?.let { "Updated $it" },
             )
             val kind = when (item.fileField("type")) {
-                "ExternalTool", "ExternalUrl" -> "외부 활동 링크 · 동영상 여부 미확인"
+                "ExternalTool", "ExternalUrl" -> "External activity link · Video unverified"
                 "File" -> when {
-                    file != null -> "동영상 파일"
-                    videoFile.containsMatchIn(title) -> "제목상 동영상 추정 · 형식 미확인"
-                    videoTypesUnavailable -> "파일 · 동영상 여부 미확인"
+                    file != null -> "Video file"
+                    videoFile.containsMatchIn(title) -> "Possible video by title · Format unverified"
+                    videoTypesUnavailable -> "File · Video unverified"
                     else -> continue
                 }
-                "Page" -> "강의 페이지 · 본문/동영상 여부 미확인"
+                "Page" -> "Lecture page · Text and video unverified"
                 else -> continue
             }
             rows += (listOf(name, title, kind) + dates).joinToString(" · ")
         }
     }
-    if (visible.size > MODULE_LIMIT) warnings += "전체 모듈 ${visible.size}개 중 질문에 언급된 모듈과 과목 뒷순서 모듈부터 ${MODULE_LIMIT}개만 조회"
+    if (visible.size > MODULE_LIMIT) warnings += "Checked ${MODULE_LIMIT} of ${visible.size} modules, prioritizing those named in the question and those later in the course."
     return ApiResult.Success(CanvasLectureCatalog(rows, warnings))
 }
 

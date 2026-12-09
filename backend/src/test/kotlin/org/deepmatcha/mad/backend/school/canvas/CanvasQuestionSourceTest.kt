@@ -86,9 +86,9 @@ class CanvasQuestionSourceTest {
             }
         })
         val rows = (canvas.fetchLectureItems("100") as ApiResult.Success).data.entries
-        assertTrue(rows.first().contains("재료 실험 · 동영상 파일"))
+        assertTrue(rows.first().contains("재료 실험 · Video file"))
         assertTrue(rows.first().contains("2026-12-12"))
-        assertTrue(rows.last().contains("동영상 여부 미확인"))
+        assertTrue(rows.last().contains("Video unverified"))
         assertFalse(rows.joinToString().contains("https"))
         assertEquals(3, paths.size)
     }
@@ -138,7 +138,7 @@ class CanvasQuestionSourceTest {
         val body = payloads.single()
         assertTrue(body.contains("Handout.pdf"))
         assertTrue(body.contains("Online lesson"))
-        assertTrue(body.contains("Recording · 파일 · 동영상 여부 미확인"))
+        assertTrue(body.contains("Recording · File · Video unverified"))
         assertTrue(body.contains("FORBIDDEN"))
         assertFalse(body.contains("unused.example.test"))
     }
@@ -175,6 +175,6 @@ class CanvasQuestionSourceTest {
         assertEquals(12, catalog.entries.size)
         assertTrue(catalog.entries.first().startsWith("Week 2 ·"))
         assertTrue(catalog.entries[1].startsWith("Week 16 ·"))
-        assertTrue(catalog.warnings.single().contains("16개 중"))
+        assertTrue(catalog.warnings.single().contains("Checked 12 of 16 modules"))
     }
 }

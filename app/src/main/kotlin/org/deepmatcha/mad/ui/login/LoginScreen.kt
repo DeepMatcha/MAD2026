@@ -378,7 +378,7 @@ fun TokenLoginScreen(
                 }
                 if (onConnectionOptions != null) {
                     TextButton(onClick = onConnectionOptions, enabled = !loading) {
-                        Text("학교 계정 연결 옵션")
+                        Text("School account options")
                     }
                 }
             }

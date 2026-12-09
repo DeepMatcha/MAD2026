@@ -64,7 +64,7 @@ fun MoaModelDownloadDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "닫기",
+                        contentDescription = "Close",
                         tint = Color(0xFF9297A2),
                         modifier = Modifier.size(18.dp),
                     )
@@ -88,7 +88,7 @@ fun MoaModelDownloadDialog(
             }
             Spacer(Modifier.height(17.dp))
             Text(
-                text = "모델 다운로드",
+                text = "Download model",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF171923),
@@ -96,7 +96,7 @@ fun MoaModelDownloadDialog(
             )
             Spacer(Modifier.height(9.dp))
             Text(
-                text = "$modelName 모델을 내려받을까요?",
+                text = "Download $modelName?",
                 fontSize = 13.sp,
                 lineHeight = 20.sp,
                 color = Color(0xFF9297A2),
@@ -120,7 +120,7 @@ fun MoaModelDownloadDialog(
                     modifier = Modifier.size(19.dp),
                 )
                 Text(
-                    text = "다운로드 크기",
+                    text = "Download size",
                     color = Color(0xFF626C7A),
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f),
@@ -150,7 +150,7 @@ fun MoaModelDownloadDialog(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = "파일 크기가 크므로 Wi-Fi 연결과 충분한 저장 공간을 확인해 주세요.",
+                    text = "This is a large file. Check your Wi-Fi connection and available storage.",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = Color(0xFF60718D),
@@ -165,14 +165,14 @@ fun MoaModelDownloadDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = MoaBlue),
             ) {
                 Text(
-                    text = "다운로드",
+                    text = "Download",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                 )
             }
             TextButton(onClick = onDismiss) {
-                Text("취소", color = Color(0xFF9297A2))
+                Text("Cancel", color = Color(0xFF9297A2))
             }
         }
     }

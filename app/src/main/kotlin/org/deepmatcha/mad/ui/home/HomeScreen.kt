@@ -280,7 +280,7 @@ internal fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = if (isDemo) "Hi, Serena!" else "나의 일정",
+                        text = if (isDemo) "Hi, Serena!" else "My schedule",
                         color = Color(0xFF171923),
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
