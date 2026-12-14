@@ -74,9 +74,23 @@ internal class PersonalServerClient(
         source: String,
         format: SummaryFormat,
         permitted: () -> Boolean = { true },
-    ): ApiResult<String> = when (val result = generate(config, source, format.instruction, permitted)) {
+    ): ApiResult<String> {
+        if (format == SummaryFormat.NOTICE) return summarizeNotice(config, source, permitted).summaryText()
+        return when (val result = generate(config, source, format.instruction, permitted)) {
+            is ApiResult.Failure -> result
+            is ApiResult.Success -> format.render(listOf(format.supportedSentences(source, result.data)))
+        }
+    }
+
+    suspend fun summarizeNotice(
+        config: PersonalServerConfig,
+        source: String,
+        permitted: () -> Boolean,
+    ): ApiResult<CitedSummary> = when (val result = generate(
+        config, source, SummaryFormat.NOTICE.instruction, permitted, briefNotice = true
+    )) {
         is ApiResult.Failure -> result
-        is ApiResult.Success -> format.render(listOf(format.supportedSentences(source, result.data)))
+        is ApiResult.Success -> SummaryFormat.readNotice(source, result.data)
     }
 
     suspend fun generate(
@@ -84,6 +98,7 @@ internal class PersonalServerClient(
         prompt: String,
         system: String? = null,
         permitted: () -> Boolean = { true },
+        briefNotice: Boolean = false,
     ): ApiResult<String> {
         currentCoroutineContext().ensureActive()
         if (!permitted()) return ApiResult.Failure(ApiErrorCode.CANCELLED, false)
@@ -98,7 +113,15 @@ internal class PersonalServerClient(
         // Discovery may have suspended while the user changed account, provider or transfer consent.
         currentCoroutineContext().ensureActive()
         if (!permitted()) return ApiResult.Failure(ApiErrorCode.CANCELLED, false)
-        val result = chat(config, model, messages)
+        // Keep the Qwen fast path specific to a single announcement. Some strict
+        // OpenAI-compatible hosts reject template options, so retry only a rejected request.
+        val shortMode = briefNotice && model.contains("qwen", ignoreCase = true)
+        var result = chat(config, model, messages, disableThinking = shortMode)
+        if (shortMode && result is ApiResult.Failure && result.code == ApiErrorCode.INVALID_ARGUMENT) {
+            currentCoroutineContext().ensureActive()
+            if (!permitted()) return ApiResult.Failure(ApiErrorCode.CANCELLED, false)
+            result = chat(config, model, messages)
+        }
         currentCoroutineContext().ensureActive()
         if (!permitted()) return ApiResult.Failure(ApiErrorCode.CANCELLED, false)
         return when (result) {
@@ -130,12 +153,14 @@ internal class PersonalServerClient(
         model: String,
         messages: JsonArray,
         tools: JsonArray? = null,
+        disableThinking: Boolean = false,
     ): ApiResult<JsonObject> {
         val body = JsonObject().apply {
             addProperty("model", model)
             addProperty("stream", false)
             add("messages", messages)
             tools?.let { add("tools", it) }
+            if (disableThinking) add("chat_template_kwargs", JsonObject().apply { addProperty("enable_thinking", false) })
         }
         return when (val result = request(config, "chat/completions", body.toString())) {
             is ApiResult.Failure -> result

@@ -15,6 +15,53 @@ class SummaryFormatTest {
     private val row = """{"text":"12월 5일까지 제출하세요.","quote":"제출일은 12월 5일"}"""
     private val secondRow = """{"text":"보고서에 표를 넣으세요.","quote":"보고서에 표를"}"""
 
+    @Test fun homeUsesTheFirstSupportedQuoteAndDoesNotAcceptAnInventedSource() {
+        val fake = """{"text":"마감 변경","quote":"다음 달 연장"}"""
+        assertEquals(ApiResult.Failure(ApiErrorCode.PARSE_FAILED, false, "summary_no_evidence"),
+            SummaryFormat.readNotice(source, """{"items":[$fake]}"""))
+        assertEquals(ApiResult.Success(CitedSummary("12월 5일까지 제출하세요.", "제출일은 12월 5일")),
+            SummaryFormat.readNotice(source, """{"items":[$fake,$row,$secondRow]}"""))
+    }
+
+    @Test fun fastModeOnlyAppliesToQwenNoticesAndFallsBackOnInvalidOptions() = runBlocking {
+        val options = mutableListOf<Boolean>()
+        val client = PersonalServerClient { _, _, body ->
+            val request = JsonParser.parseString(body).asJsonObject
+            val template = request.getAsJsonObject("chat_template_kwargs")
+            options += template != null
+            if (template != null) {
+                assertFalse(template.get("enable_thinking").asBoolean)
+                ApiResult.Success(PersonalServerResponse(422, ""))
+            } else {
+                val msg = JsonObject().apply { addProperty("content", """{"items":[$row]}""") }
+                val choices = JsonArray().apply { add(JsonObject().apply { add("message", msg) }) }
+                ApiResult.Success(PersonalServerResponse(200, JsonObject().apply { add("choices", choices) }.toString()))
+            }
+        }
+        val qwen = (client.validate("https://example.test", "", "Qwen4-demo") as ApiResult.Success).data
+        val other = (client.validate("https://example.test", "", "other") as ApiResult.Success).data
+        assertTrue(client.summarizeNotice(qwen, source) { true } is ApiResult.Success)
+        assertTrue(client.summarize(qwen, source, SummaryFormat.MATERIAL) is ApiResult.Success)
+        assertTrue(client.summarizeNotice(other, source) { true } is ApiResult.Success)
+        assertEquals(listOf(true, false, false, false), options)
+    }
+
+    @Test fun noRetryAfterConsentRevocationOrNetworkFailure() = runBlocking {
+        for (status in listOf(400, 401, 429, 503)) {
+            var approved = true
+            var requests = 0
+            val client = PersonalServerClient { _, _, _ ->
+                requests++
+                if (status == 400) approved = false
+                ApiResult.Success(PersonalServerResponse(status, ""))
+            }
+            val qwen = (client.validate("https://example.test", "", "qwen-demo") as ApiResult.Success).data
+            val error = client.summarizeNotice(qwen, source) { approved } as ApiResult.Failure
+            assertEquals(1, requests)
+            if (status == 400) assertEquals(ApiErrorCode.CANCELLED, error.code)
+        }
+    }
+
     @Test fun onlyDistinctSourceSupportedSentencesReachTheUi() {
         val reply = "앞말 {placeholder}\n```json\n" + """{"items":[
             {"text":"안녕하세요!","quote":"보고서에"},

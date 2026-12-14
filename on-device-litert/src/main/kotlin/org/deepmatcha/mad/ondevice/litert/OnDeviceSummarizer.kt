@@ -3,6 +3,8 @@ package org.deepmatcha.mad.ondevice.litert
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.deepmatcha.mad.backend.ai.CitedSummary
+import org.deepmatcha.mad.backend.ai.summaryText
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 
@@ -16,7 +18,10 @@ class OnDeviceSummarizer(context: Context) {
             ?: return@withContext ApiResult.Failure(ApiErrorCode.NOT_FOUND, false, "on_device_model_file")
         engine.summarize(text)
     }
-    suspend fun summarizeNotice(model: GemmaModel, source: String): ApiResult<String> = withContext(Dispatchers.IO) {
+    suspend fun summarizeNotice(model: GemmaModel, source: String): ApiResult<String> =
+        summarizeNoticeWithEvidence(model, source).summaryText()
+
+    suspend fun summarizeNoticeWithEvidence(model: GemmaModel, source: String): ApiResult<CitedSummary> = withContext(Dispatchers.IO) {
         val file = GemmaModelStore.get(app).selectedFile(model)
             ?: return@withContext ApiResult.Failure(ApiErrorCode.NOT_FOUND, false, "on_device_model_file")
         LiteRtTextEngine(file.nameWithoutExtension, file, app.cacheDir).summarizeNotice(source)

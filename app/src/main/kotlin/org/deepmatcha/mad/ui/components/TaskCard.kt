@@ -249,10 +249,11 @@ private fun TaskCardRow(
             )
 
             if (task.subtitle.isNotBlank()) {
+                val time = task.dueTime?.takeIf { task.showDeadline }
                 Text(
-                    text = task.subtitle,
-                    fontSize = 11.sp,
-                    color = Color(0xFF9297A2),
+                    text = if (time != null) "${task.subtitle} · $time" else task.subtitle,
+                    fontSize = 12.sp,
+                    color = Color(0xFF59667B),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

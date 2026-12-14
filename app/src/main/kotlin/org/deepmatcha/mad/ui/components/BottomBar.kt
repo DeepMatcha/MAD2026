@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -26,8 +27,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 enum class MoaTab(
     val label: String,
@@ -105,6 +109,7 @@ fun BottomBar(
 
             val tabs = MoaTab.entries
             val tabWidth = maxWidth / tabs.size
+            val showLabels = tabWidth >= 76.dp && LocalDensity.current.fontScale <= 1.35f
 
             val selectedIndex = tabs.indexOf(selectedTab)
 
@@ -138,8 +143,8 @@ fun BottomBar(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color(0xFFB9C6DE).copy(alpha = 0.78f),
-                                Color(0xFFB9C6DE).copy(alpha = 0.64f)
+                                Color(0xFF506FA9),
+                                Color(0xFF4165A1)
                             )
                         )
                     )
@@ -190,12 +195,16 @@ fun BottomBar(
                         contentAlignment = Alignment.Center
                     ) {
 
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = iconColor,
-                            modifier = Modifier.size(34.dp)
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = if (showLabels) null else tab.label,
+                                tint = iconColor,
+                                modifier = Modifier.size(if (showLabels) 23.dp else 30.dp)
+                            )
+                            if (showLabels) Text(tab.label, color = iconColor, fontSize = 11.sp,
+                                lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
                     }
                 }
             }

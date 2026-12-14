@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -84,6 +86,24 @@ class LatestNoticeSummaryTest {
         assertEquals("요약 4", coordinator("new-profile").ready().line.text)
         groups.getValue(n.courseId).value = listOf(n.copy(title = "수정된 제목", contentText = "수정된 본문"))
         assertEquals("요약 5", coordinator("new-profile").ready().line.text)
+    }
+
+    @Test fun onlyUncachedGenerationsShowProgressAndTheirEvidenceComesFromTheCleanBody() = runBlocking {
+        val n = notice("x", 0, 1, 1, "<p>New date.</p><script>hidden()</script>")
+        groups.getValue(n.courseId).value = listOf(n)
+        var calls = 0
+        val summary = LatestNoticeSummary(school, cache, {
+            calls++
+            NoticeSummaryLine("Rescheduled.", NoticeSummaryOrigin.PERSONAL_SERVER, evidence = 0..8)
+        }, activeProvider = SummaryProvider.SERVER)
+        val states = withTimeout(5_000) { summary.observe("sample").take(2).toList() }
+        assertEquals(LatestNoticeState.Generating("sample", n.courseId, n.title, SummaryProvider.SERVER), states.first())
+        val brief = (states.last() as LatestNoticeState.Ready).brief
+        assertFalse(brief.fromCache)
+        assertEquals("New date.", brief.body)
+        val cached = withTimeout(5_000) { summary.observe("sample").first() } as LatestNoticeState.Ready
+        assertEquals(brief.copy(fromCache = true), cached.brief)
+        assertEquals(1, calls)
     }
 
     @Test fun transientExcerptIsRetriedOnNextCollection() = runBlocking {

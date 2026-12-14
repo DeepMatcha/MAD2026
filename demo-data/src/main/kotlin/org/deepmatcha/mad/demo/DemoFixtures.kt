@@ -4,7 +4,9 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 import java.util.UUID
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.Assignment
@@ -142,17 +144,23 @@ internal class DemoFixtures(val today: LocalDate) {
         source = schoolSource("courses/${course.source.externalId}/lectures/$name"),
     )
 
+    private val originalDue = KstMoment(today.plusDays(1), LocalTime.of(18, 0))
+    val revisedDue = originalDue.copy(date = originalDue.date.plusDays(1))
+    private val prototypeId = id("assignment-android")
+    private val prototypeTitle = "App Prototype Submission"
+    private val noticeDate = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
+
     val assignments = listOf(
         Assignment(
-            id = id("assignment-android"),
+            id = prototypeId,
             courseId = androidCourse.id,
-            title = "App Prototype Submission",
-            description = "Submit the prototype and instructions for running it.",
-            submissionFormat = "ZIP",
+            title = prototypeTitle,
+            description = "Submit your project files and a short guide to running the app. Test the installation on a second device before uploading.",
+            submissionFormat = "One ZIP file per team",
             submissionMethod = "eClass assignment submission",
-            gradingCriteria = null,
+            gradingCriteria = "Working prototype and clear setup instructions",
             availableAt = KstMoment(today.minusDays(2), LocalTime.of(9, 0)),
-            dueAt = KstMoment(today.plusDays(2), LocalTime.of(18, 0)),
+            dueAt = originalDue,
             schoolCompleted = false,
             userCompleted = false,
             hidden = false,
@@ -198,7 +206,25 @@ internal class DemoFixtures(val today: LocalDate) {
         fileInfo = null,
         publishedAt = checkedAt.minusSeconds(86_400),
     )
-    val resources = listOf(notice)
+    // The announcement and the structured school update describe the same change.
+    // No generated text is included in the fixture or used to change a deadline.
+    private val extension = Resource(
+        id = id("notice-extension"),
+        courseId = androidCourse.id,
+        kind = ResourceKind.NOTICE,
+        title = "Prototype submission update",
+        contentText = """
+            Several teams asked for more time to check their apps on a second device. Please use this extra time to test the installation steps and make sure your teammates can open the project.
+
+            The deadline for $prototypeTitle has moved from ${originalDue.date.format(noticeDate)} to ${revisedDue.date.format(noticeDate)} at ${revisedDue.time} KST.
+
+            Upload one ZIP file per team to eClass. Include your project files and a short guide to running the app. The submission format and grading criteria remain the same.
+        """.trimIndent(),
+        source = schoolSource("courses/10/announcements/4"),
+        fileInfo = null,
+        publishedAt = checkedAt,
+    )
+    val resources = listOf(notice, extension)
 
     val folders = courses.map { course ->
         NoteFolder(id("folder-${course.id}"), FolderKind.SCHOOL, course.id, course.name, course.name)
@@ -218,20 +244,21 @@ internal class DemoFixtures(val today: LocalDate) {
             link = null,
             source = null,
         ),
+    ) + resources.map { resource ->
         NoteItem(
-            id = id("note-notice"),
+            id = id("note-${resource.id}"),
             kind = NoteKind.SCHOOL_RESOURCE,
-            courseId = notice.courseId,
-            folderId = folders.first().id,
-            title = notice.title,
-            body = notice.contentText,
+            courseId = resource.courseId,
+            folderId = folders.single { it.sourceCourseId == resource.courseId }.id,
+            title = resource.title,
+            body = resource.contentText,
             dateAt = null,
             completed = false,
             hidden = false,
-            link = NoteLink(NoteLinkedKind.RESOURCE, notice.id),
-            source = notice.source,
-        ),
-    )
+            link = NoteLink(NoteLinkedKind.RESOURCE, resource.id),
+            source = resource.source,
+        )
+    }
 
     val timetable = listOf(
         TimetableEntry(
@@ -329,8 +356,9 @@ internal class DemoFixtures(val today: LocalDate) {
     )
 
     val pending = PendingChange(
-        id("pending-lecture"), lecture.id, "startAt", today.toString(), today.plusDays(1).toString(),
-        lecture.source,
+        id("pending-prototype"), prototypeId, "dueAt",
+        "${originalDue.date}T${originalDue.time}", "${revisedDue.date}T${revisedDue.time}",
+        assignments.single { it.id == prototypeId }.source,
     )
 
     val evidence = Evidence(notice.source.url, notice.contentText, null, null)

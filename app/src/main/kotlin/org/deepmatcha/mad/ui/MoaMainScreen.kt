@@ -333,6 +333,7 @@ internal fun MoaMainScreen(
                         // Notes 전체 / Courses
                         selectedFolderId == null -> {
                             NotesScreen(
+                                modifier = Modifier.padding(bottom = barPadding.calculateBottomPadding()),
                                 selectedTab = selectedNotesTab,
                                 onTabChange = {
                                     selectedNotesTab = it
@@ -359,6 +360,7 @@ internal fun MoaMainScreen(
                             val folderId = selectedFolderId!!
 
                             FolderNotesScreen(
+                                modifier = Modifier.padding(bottom = barPadding.calculateBottomPadding()),
                                 folderId = folderId,
                                 onBackClick = {
                                     selectedFolderId = null

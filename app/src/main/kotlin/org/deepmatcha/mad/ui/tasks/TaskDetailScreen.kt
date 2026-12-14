@@ -44,7 +44,7 @@ import java.util.Locale
 private val DetailBackground = Color(0xFFF3F5F6)
 private val DetailSheetColor = Color(0xFFFAFAFC)
 private val DetailText = Color(0xFF171923)
-private val DetailGray = Color(0xFF9297A2)
+private val DetailGray = Color(0xFF59667B)
 
 @Composable
 fun TaskDetailScreen(
@@ -230,12 +230,12 @@ fun TaskDetailScreen(
                     modifier = Modifier.padding(
                         horizontal = 29.dp
                     ),
-                    color = DetailGray,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
+                    color = Color(0xFF315994),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
 
-                Spacer(Modifier.height(48.dp))
+                Spacer(Modifier.height(32.dp))
 
                 // 날짜 아래에서 시작하는 큰 Bottom Sheet
                 val sheetShape = RoundedCornerShape(
@@ -440,9 +440,6 @@ private fun formatDueDate(
         )
     )
 
-    val time = dueAt.time?.format(
-        DateTimeFormatter.ofPattern("HH:mm")
-    ) ?: "Time TBD"
-
-    return "$date $time"
+    val time = dueAt.time?.format(DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH))
+    return if (time != null) "Due $date at $time KST" else "Due $date · Time TBD"
 }

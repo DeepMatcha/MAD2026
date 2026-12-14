@@ -580,7 +580,7 @@ fun NotesScreen(
                         start = 22.dp,
                         end = 22.dp,
                         top = 10.dp,
-                        bottom = 140.dp
+                        bottom = 16.dp
                     ),
                     horizontalArrangement =
                         Arrangement.spacedBy(10.dp),
@@ -657,7 +657,7 @@ fun NotesScreen(
                         start = 24.dp,
                         end = 24.dp,
                         top = 8.dp,
-                        bottom = 140.dp
+                        bottom = 16.dp
                     ),
                     verticalArrangement =
                         Arrangement.spacedBy(16.dp)

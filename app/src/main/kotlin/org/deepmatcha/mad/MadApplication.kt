@@ -83,7 +83,7 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
                     if (foreground.value && !accountSession.state.value.syncing && stillCurrent()) {
                         engine.generate(resource, ::stillCurrent).takeIf { stillCurrent() }
                     } else null
-                }, engine.profile)
+                }, engine.profile, engine.readyProvider)
                 emitAll(summary.observe(session.owner, foreground, syncIdle))
             }
         }
@@ -221,6 +221,8 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
     }
 
     internal fun exitDemo() {
+        // Exit resets sample assignments and their generated brief, but keeps server preferences.
+        signedInDemo.value?.let { noticeStore.clearDemoResult(it.owner) }
         signedInDemo.value = null
         demo.value = false
         demoDependencies = DemoMadDependencies.create()

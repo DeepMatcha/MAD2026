@@ -50,8 +50,13 @@ class PersonalAiWorkspace(context: Context) {
 
     /** Automatic requests use the exact destination and model approved by this school account. */
     suspend fun summarizeNotice(approved: PersonalAiSettings, source: String, stillApproved: () -> Boolean = { true }): ApiResult<String> =
+        summarizeNoticeWithEvidence(approved, source, stillApproved).summaryText()
+
+    suspend fun summarizeNoticeWithEvidence(
+        approved: PersonalAiSettings, source: String, stillApproved: () -> Boolean = { true },
+    ): ApiResult<CitedSummary> =
         withConfig(approved) {
-            client.summarize(it, source, SummaryFormat.NOTICE) {
+            client.summarizeNotice(it, source) {
                 stillApproved() && settings()?.let(approved::matchesDestination) == true
             }
         }

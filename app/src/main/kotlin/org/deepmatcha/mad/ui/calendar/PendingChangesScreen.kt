@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -62,7 +66,7 @@ import java.util.Locale
 
 private val ScreenBg = Color(0xFFF8F9FB)
 private val Ink = Color(0xFF1B1B2F)
-private val SubText = Color(0xFF8A8A99)
+private val SubText = Color(0xFF59667B)
 private val CardBorder = Color(0xFFE6E6EC)
 private val SoftBlue = Color(0xFFEEF3FA)
 private val SoftAmber = Color(0xFFFFF6E5)
@@ -142,9 +146,9 @@ fun PendingChangesBanner(
         )
         Text(
             text = if (count == 1) {
-                "1 school date change to review"
+                "1 eClass date change to review"
             } else {
-                "$count school date changes to review"
+                "$count eClass date changes to review"
             },
             modifier = Modifier.weight(1f),
             color = AmberInk,
@@ -172,10 +176,9 @@ fun PendingChangesScreen(
     onOpenAssignment: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val dependencies = remember(context.applicationContext) {
-        (context.applicationContext as MadApplication).dependencies
-    }
+    val app = LocalContext.current.applicationContext as MadApplication
+    val dependencies = app.dependencies
+    val demo by app.inDemo.collectAsState()
     val scope = rememberCoroutineScope()
 
     val pendingChanges by remember(dependencies) {
@@ -196,6 +199,8 @@ fun PendingChangesScreen(
     var inFlight by remember { mutableStateOf<PendingResolution?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    var lastDueItemId by remember(dependencies) { mutableStateOf<String?>(null) }
+
     fun resolve(change: PendingChange, approve: Boolean) {
         if (inFlight != null) return
         inFlight = PendingResolution(change.id, approve)
@@ -208,6 +213,8 @@ fun PendingChangesScreen(
                 )
                 if (result is ApiResult.Failure) {
                     errorMessage = "Couldn't update that date change. Please try again."
+                } else {
+                    lastDueItemId = change.itemId.takeIf { change.field == "dueAt" }
                 }
             } finally {
                 inFlight = null
@@ -252,7 +259,8 @@ fun PendingChangesScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Review updated dates from eClass before applying them.",
+                        text = if (demo) "Sample eClass data · You decide which dates to keep."
+                            else "Review updated dates from eClass before applying them.",
                         color = SubText,
                         fontSize = 12.sp
                     )
@@ -289,6 +297,7 @@ fun PendingChangesScreen(
                 PendingChangesContent.EMPTY -> Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(32.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -300,24 +309,31 @@ fun PendingChangesScreen(
                         modifier = Modifier.size(44.dp)
                     )
                     Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "All caught up",
-                        color = Ink,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "There are no pending school date changes to review.",
-                        color = SubText,
-                        fontSize = 13.sp
-                    )
+                    // Read the saved date from the assignment stream, not the proposed date.
+                    val resolved = assignmentById[lastDueItemId]
+                    if (resolved != null) {
+                        val due = resolved.dueAt
+                        val date = due?.let { it.date.format(DateOnlyFormat) + (it.time?.let { time -> " $time" } ?: "") }
+                        Text("Deadline reviewed", fontWeight = FontWeight.Bold, color = Ink, fontSize = 22.sp)
+                        Spacer(Modifier.height(10.dp))
+                        Text(resolved.title, fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 17.sp)
+                        Text("Due date · ${date ?: "Not set"}", color = SubText, fontSize = 16.sp)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = {
+                            onBack()
+                            onOpenAssignment(resolved.id)
+                        }) { Text("View assignment") }
+                    } else {
+                        Text("All caught up", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("There are no pending school date changes to review.", color = SubText, fontSize = 13.sp)
+                    }
                 }
 
                 PendingChangesContent.LIST -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 780.dp).fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
                 ) {
                     items(changes, key = { it.id }) { change ->
                         val assignment = assignmentById[change.itemId]
@@ -375,8 +391,8 @@ private fun PendingChangeCard(
             .clip(shape)
             .background(Color.White)
             .border(1.dp, CardBorder, shape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Row(
             modifier = Modifier
@@ -398,7 +414,8 @@ private fun PendingChangeCard(
                 Text(
                     text = title,
                     color = Ink,
-                    fontSize = 15.sp,
+                    fontSize = 20.sp,
+                    lineHeight = 25.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -407,7 +424,7 @@ private fun PendingChangeCard(
                     Text(
                         text = subtitle,
                         color = SubText,
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -432,16 +449,16 @@ private fun PendingChangeCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(ScreenBg)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Current", color = SubText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text("Current", color = SubText, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Text(
                     text = oldLabel,
                     color = SubText,
-                    fontSize = 13.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     textDecoration = TextDecoration.LineThrough
                 )
@@ -453,11 +470,11 @@ private fun PendingChangeCard(
                 modifier = Modifier.size(16.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text("New", color = MoaBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("New", color = MoaBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     text = newLabel,
                     color = Ink,
-                    fontSize = 13.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -470,7 +487,7 @@ private fun PendingChangeCard(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 44.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(ScreenBg)
                     .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
@@ -487,7 +504,7 @@ private fun PendingChangeCard(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 44.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (enabled) MoaBlue else MoaBlue.copy(alpha = 0.45f))
                     .clickable(enabled = enabled, onClick = onApprove),

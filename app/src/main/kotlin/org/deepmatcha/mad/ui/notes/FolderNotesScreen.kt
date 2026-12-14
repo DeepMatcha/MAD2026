@@ -530,7 +530,7 @@ fun FolderNotesScreen(
                 start = 24.dp,
                 end = 24.dp,
                 top = 4.dp,
-                bottom = 140.dp
+                bottom = 16.dp
             ),
             verticalArrangement = Arrangement.spacedBy(15.dp)
         ) {

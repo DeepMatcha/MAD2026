@@ -59,7 +59,9 @@ class NoticeEntryControllerTest {
             assertTrue(app.requests.tryReceive().isFailure)
             app.foreground.value = true
             val request = app.next()
-            request.updates.send(LatestNoticeState.Loading)
+            val generating = LatestNoticeState.Generating(first.owner, "course", "Notice", SummaryProvider.SERVER)
+            request.updates.send(generating)
+            app.await(generating)
             app.foreground.value = false
             assertFalse(request.stopped.isCompleted)
             request.updates.send(ready(first.owner))

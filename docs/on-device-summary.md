@@ -19,7 +19,7 @@
 
 서버는 `GET /v1/models`와 `POST /v1/chat/completions`를 지원해야 한다. 크롤링에 사용하는 모델은 함수 도구 호출과 `tool` 역할 메시지를 처리해야 한다. 브라우저 도구는 시작 페이지와 같은 스킴·호스트·포트에 있는 문서의 GET 요청을 최대 6페이지까지 수행한다. 대상 사이트에 모델 서버의 키나 로그인 쿠키를 전달하지 않는다.
 
-발표 데모에서는 eClass의 공식 설정에서 미리 발급한 액세스 토큰을 앱 시작 화면에 입력한다. 이 토큰은 학교 자료를 읽는 데 쓰인다. AI 서버의 API 키는 요약 화면의 서버 설정에서 따로 입력한다. 키를 저장한 뒤 **Test saved connection**을 누른다.
+발표 영상에는 **Continue with demo data**를 사용한다. 예시 공지와 과제는 합성 데이터이며, 사용자가 허용한 모델이 실제로 요약한다. 실계정은 eClass 액세스 토큰으로 연결한다. 개인 서버의 API 키는 별도 설정이며 로그인과 서버 설정 화면은 촬영에서 제외한다.
 
 ## 데모에서 최신 공지 한 줄 요약
 
@@ -27,7 +27,13 @@
 
 홈 카드는 최신 공지의 과목명·제목·한 문장과 생성 출처를 함께 표시한다. **Gemma 4 E4B**를 선택하면 설치한 기기 모델을 사용한다. **개인 서버**를 선택하면 현재 계정에서 자동 전송을 허용한 서버에만 공지 제목과 보이는 본문을 보낸다. 동의는 서버 주소와 모델 설정에 묶이며, 모델 ID를 비워 두면 서버의 첫 번째 모델을 사용한다. 동의가 없거나 선택한 모델이 응답하지 않으면 본문의 첫 유효 문장(본문이 비어 있으면 제목)을 발췌한다. AI가 생성한 결과는 계정·공지·내용·모델 설정이 일치할 때 재사용한다.
 
-앱 모듈의 홈 화면은 `MadApplication.latestNoticeSummary`를 구독한다. `Ready.brief`의 `title`, `line.text`, `line.origin`으로 제목·한 줄·출처를 표시할 수 있다. 원문 이동에는 `courseId`와 `noticeId`를 쓴다. `EXCERPT`는 원문 발췌, `ON_DEVICE`와 `PERSONAL_SERVER`는 생성 요약이다.
+개인 서버를 쓸 때는 **AI Summary → OpenAI-compatible personal server → Personal server settings**에서 **Save server**, **Test saved connection**을 누른 후 홈 공지 자동 요약에 별도로 동의한다. **Use Canvas questions by default**는 이 동의와 별개다. 같은 예시를 다시 촬영하려면 **Demo account → Exit demo**로 나갔다가 다시 진입한다. 예시 과제와 예시 요약만 초기화되고 서버 설정과 실제 계정의 캐시는 유지된다.
+
+홈 자동 요약은 영어 공지에는 영어, 그 외에는 한국어를 요청한다. 수동 자료 요약은 기존대로 한국어를 요청한다. **View original**에서 원문을 열면 모델이 인용한 구절과 일치하는 본문 부분을 강조한다. 이 강조는 원문 대조를 돕는다. 날짜 변경 제안은 학교 과제 필드에서 별도로 가져오며 **Apply new date**를 눌러야 앱 일정에 반영한다.
+
+앱 모듈의 홈 화면은 `MadApplication.latestNoticeSummary`를 구독한다. `Loading`은 공지 확인, `Generating`은 사용 가능한 모델의 생성 단계다. `Ready.brief`의 `title`, `line.text`, `line.origin`으로 제목·한 줄·출처를 표시한다. `EXCERPT`는 원문 발췌, `ON_DEVICE`와 `PERSONAL_SERVER`는 생성 요약이다. `fromCache`는 결과의 재사용 여부이고 `line.evidence`는 현재 정제된 `body` 안의 범위다. 캐시에는 원문을 복사하지 않고 위치만 추가로 보관한다.
+
+`PersonalAiWorkspace.summarizeNoticeWithEvidence(approved, source, stillApproved)`와 `OnDeviceSummarizer.summarizeNoticeWithEvidence(model, source)`는 모두 `ApiResult<CitedSummary>`를 반환한다. 기존 문자열 반환 메서드도 유지한다.
 
 ```kotlin
 val summary by app.latestNoticeSummary.collectAsState()

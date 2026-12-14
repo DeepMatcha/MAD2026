@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.deepmatcha.mad.backend.ai.CitedSummary
 import org.deepmatcha.mad.backend.ai.OnDeviceTextEngine
 import org.deepmatcha.mad.backend.ai.SummaryFormat
 import org.deepmatcha.mad.contract.ApiErrorCode
@@ -40,25 +41,28 @@ class LiteRtTextEngine(
         }
     }
 
-    internal suspend fun summarize(text: String): ApiResult<String> =
-        summarize(summaryPassages(text, maxBytes = 1200), SummaryFormat.MATERIAL)
+    internal suspend fun summarize(text: String): ApiResult<String> = withEngine(2048) { engine ->
+        val format = SummaryFormat.MATERIAL
+        val facts = mutableListOf<List<String>>()
+        for (passage in summaryPassages(text, maxBytes = 1200)) {
+            facts += format.supportedSentences(passage, engine.summarizePassage(passage, format))
+        }
+        format.render(facts)
+    }
 
-    internal suspend fun summarizeNotice(source: String): ApiResult<String> =
-        summarize(sequenceOf(noticePassage(source)), SummaryFormat.NOTICE)
+    internal suspend fun summarizeNotice(source: String): ApiResult<CitedSummary> = withEngine(2048) { engine ->
+        val passage = noticePassage(source)
+        SummaryFormat.readNotice(passage, engine.summarizePassage(passage, SummaryFormat.NOTICE))
+    }
 
-    private suspend fun summarize(passages: Sequence<String>, format: SummaryFormat): ApiResult<String> = withEngine(2048) { engine ->
+    private suspend fun Engine.summarizePassage(passage: String, format: SummaryFormat): String {
         val config = ConversationConfig(
             systemInstruction = Contents.of(format.instruction),
             automaticToolCalling = false,
             thinkingConfig = ThinkingConfig(enableThinking = false),
             maxOutputToken = if (format == SummaryFormat.NOTICE) 160 else 352,
         )
-        val facts = mutableListOf<List<String>>()
-        for (passage in passages) {
-            val answer = engine.createConversation(config).use { it.generateText(passage) }
-            facts += format.supportedSentences(passage, answer)
-        }
-        format.render(facts)
+        return createConversation(config).use { it.generateText(passage) }
     }
 
     internal suspend fun extractSchedules(

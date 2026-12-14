@@ -1,6 +1,7 @@
 package org.deepmatcha.mad
 
 import kotlinx.coroutines.runBlocking
+import org.deepmatcha.mad.backend.ai.CitedSummary
 import org.deepmatcha.mad.backend.ai.PersonalAiSettings
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
@@ -19,9 +20,32 @@ class NoticeOneLineEngineTest {
     @Test fun serverNormalizesToOneLineAndSkipsLocalModel() = runBlocking {
         val line = noticeSummary("공지", "본문", SummaryProvider.SERVER, { input ->
             assertTrue(input.contains("본문"))
-            ApiResult.Success("- 요약: 5시에 모이세요.\n추가 설명입니다.")
+            ApiResult.Success(CitedSummary("- 요약: 5시에 모이세요.\n추가 설명입니다.", "본문"))
         }, { error("Local model invoked") })
-        assertEquals(NoticeSummaryLine("5시에 모이세요.", NoticeSummaryOrigin.PERSONAL_SERVER), line)
+        assertEquals(NoticeSummaryLine("5시에 모이세요.", NoticeSummaryOrigin.PERSONAL_SERVER, evidence = 0..1), line)
+    }
+
+    @Test fun highlightedRangeRefersToTheVisibleBodyWithoutSplittingEnglishDates() = runBlocking {
+        val quote = "Moved from Dec. 15 to Dec. 16 at 18:00."
+        val body = "📅 Updated\n\n$quote\nSame format."
+        val line = requireNotNull(noticeSummary("Update", body, SummaryProvider.SERVER, {
+            ApiResult.Success(CitedSummary("Due Dec. 16 at 18:00.", quote))
+        }))
+        assertEquals("Due Dec. 16 at 18:00.", line.text)
+        assertEquals(quote, body.substring(checkNotNull(line.evidence)))
+        val titleOnly = noticeSummary("Updated assignment", "Read the handout.", SummaryProvider.DEVICE, local = {
+            ApiResult.Success(CitedSummary("Updated.", "Updated assignment"))
+        })
+        assertNull(titleOnly?.evidence)
+    }
+
+    @Test fun originalHighlightKeepsLineBreaksAndNonBreakingSpaces() = runBlocking {
+        val original = "The\u00a0deadline moved\n   to Dec 16."
+        val body = "Course  update\n\n$original\n\nRead the instructions."
+        val line = requireNotNull(noticeSummary("Update", body, SummaryProvider.SERVER, {
+            ApiResult.Success(CitedSummary("Due on Dec 16.", "The deadline moved to Dec 16."))
+        }))
+        assertEquals(original, body.substring(checkNotNull(line.evidence)))
     }
 
     @Test fun serverKeepsTitleAndDeadlineWithinWholePromptSourceBudget() = runBlocking {
@@ -32,7 +56,7 @@ class NoticeOneLineEngineTest {
             assertTrue(input.endsWith(deadline))
             assertTrue(input.contains("[…]"))
             assertTrue(input.codePointCount(0, input.length) <= 8_000)
-            ApiResult.Success("확인")
+            ApiResult.Success(CitedSummary("확인", deadline))
         }, null)
         Unit
     }
@@ -50,7 +74,7 @@ class NoticeOneLineEngineTest {
     }
 
     @Test fun serverWithoutConsentOrWithFailureNeverInvokesLocalModel() = runBlocking {
-        val local: suspend (String) -> ApiResult<String> = { error("E4B invoked for personal server selection") }
+        val local: suspend (String) -> ApiResult<CitedSummary> = { error("E4B invoked for personal server selection") }
         val unapproved = noticeSummary("공지", "본문", SummaryProvider.SERVER, null, local)
         assertEquals(NoticeSummaryLine("본문", NoticeSummaryOrigin.EXCERPT), unapproved)
         val failed = noticeSummary("공지", "본문", SummaryProvider.SERVER, { ApiResult.Failure(ApiErrorCode.NETWORK, true) }, local)
@@ -58,9 +82,9 @@ class NoticeOneLineEngineTest {
     }
 
     @Test fun deviceUsesOnlyLocalSelectionAndDoesNotCacheTransientFailure() = runBlocking {
-        val remote: suspend (String) -> ApiResult<String> = { error("Server invoked for local selection") }
-        val actual = noticeSummary("공지", "본문", SummaryProvider.DEVICE, remote, { ApiResult.Success("기기 결과") })
-        assertEquals(NoticeSummaryLine("기기 결과", NoticeSummaryOrigin.ON_DEVICE), actual)
+        val remote: suspend (String) -> ApiResult<CitedSummary> = { error("Server invoked for local selection") }
+        val actual = noticeSummary("공지", "본문", SummaryProvider.DEVICE, remote, { ApiResult.Success(CitedSummary("기기 결과", "본문")) })
+        assertEquals(NoticeSummaryLine("기기 결과", NoticeSummaryOrigin.ON_DEVICE, evidence = 0..1), actual)
         val fallback = noticeSummary("공지", "본문", SummaryProvider.DEVICE, remote, { ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, true) })
         assertEquals(NoticeSummaryLine("본문", NoticeSummaryOrigin.EXCERPT, false), fallback)
         val unavailable = noticeSummary("공지", "본문", SummaryProvider.DEVICE, remote, { ApiResult.Failure(ApiErrorCode.UNSUPPORTED, false) })

@@ -14,7 +14,9 @@ internal class NoticeSummaryStore(private val preferences: SharedPreferences) : 
         if (item.optString("id") != noticeId || item.optString("fingerprint") != fingerprint) return null
         val origin = NoticeSummaryOrigin.entries.find { it.name == item.optString("origin") } ?: return null
         val text = item.optString("text").takeIf { it.isNotBlank() } ?: return null
-        return NoticeSummaryLine(text, origin)
+        val start = item.optInt("evidenceStart", -1)
+        val end = item.optInt("evidenceEnd", -1)
+        return NoticeSummaryLine(text, origin, evidence = if (start >= 0 && end > start) start until end else null)
     }
 
     override suspend fun write(owner: String, noticeId: String, fingerprint: String, line: NoticeSummaryLine) {
@@ -24,7 +26,14 @@ internal class NoticeSummaryStore(private val preferences: SharedPreferences) : 
             .put("fingerprint", fingerprint)
             .put("origin", line.origin.name)
             .put("text", line.text)
+        // The keyed fingerprint binds these offsets to the exact cleaned body. Never persist a second copy of it.
+        line.evidence?.let { item.put("evidenceStart", it.first).put("evidenceEnd", it.last + 1) }
         preferences.edit().putString(key(owner, "result"), item.toString()).apply()
+    }
+
+    fun clearDemoResult(owner: String) {
+        require(owner.startsWith("demo-"))
+        preferences.edit().remove(key(owner, "result")).apply()
     }
 
     fun serverFor(owner: String): PersonalAiSettings? {

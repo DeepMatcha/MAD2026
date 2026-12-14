@@ -123,11 +123,16 @@
     <string name="start_web_research">Research the public web</string>
     <string name="crawl_working">Researching public web sources…</string>
     <string name="crawl_reading">Reading page %1$d · %2$s</string>
-    <string name="latest_notice_summary">Latest announcement summary</string>
-    <string name="notice_summary_device">Summarized on this device</string>
-    <string name="notice_summary_server">Summarized by your personal server</string>
+    <string name="latest_notice_summary">Latest announcement</string>
+    <string name="notice_summary_device">AI summary · On device</string>
+    <string name="notice_summary_server">AI summary · Personal server</string>
     <string name="notice_summary_excerpt">Source excerpt</string>
-    <string name="notice_summary_loading">Summarizing the latest announcement…</string>
+    <string name="notice_checking">Checking for announcements…</string>
+    <string name="notice_summary_loading">Summarizing automatically…</string>
+    <string name="notice_original">View original</string>
+    <string name="notice_original_heading">Original announcement</string>
+    <string name="notice_cached">%1$s · Cached</string>
+    <string name="notice_close">Close</string>
     <string name="notice_summary_empty">No announcements to summarize.</string>
     <string name="notice_summary_unavailable">Could not load the announcement summary.</string>
     <string name="quick_back">Back</string>
@@ -152,7 +157,7 @@
     <string name="quick_source_picker">Choose course material</string>
     <string name="quick_no_resources">No synced materials. You can paste text instead.</string>
     <string name="quick_summary_empty_result">The model returned no summary. Check the source and try again.</string>
-    <string name="retry_notice_summary">Retry announcement summary</string>
+    <string name="notice_retry">Retry summary</string>
     <string name="ai_enabled_toggle">Enable AI</string>
     <string name="ai_disabled_notice">AI is off. Home shows an excerpt from the original announcement. Your model and server settings are saved.</string>
 </resources>

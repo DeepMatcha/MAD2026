@@ -76,7 +76,7 @@ internal class NoticeEntryController(
                     }
                     is Event.Result -> if (event.generation == generation) {
                         current.value = event.state
-                        waiting = event.state == LatestNoticeState.Loading
+                        waiting = event.state == LatestNoticeState.Loading || event.state is LatestNoticeState.Generating
                         if (!foreground.value && !waiting) stop()
                     }
                     is Event.End -> if (event.generation == generation) {

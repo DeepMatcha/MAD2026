@@ -1,6 +1,5 @@
 package org.deepmatcha.mad.ui.home
 
-import android.content.res.Configuration
 import org.deepmatcha.mad.contract.NoteKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,8 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,15 +24,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import androidx.compose.ui.res.stringResource
-import org.deepmatcha.mad.R
 import org.deepmatcha.mad.LatestNoticeBrief
 import org.deepmatcha.mad.LatestNoticeState
 import org.deepmatcha.mad.MadApplication
@@ -61,51 +58,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
-private fun NoticeSummaryCard(
-    state: LatestNoticeState,
-    courseNames: Map<String, String>,
-    onRetry: () -> Unit,
-    onSummarize: (LatestNoticeBrief?) -> Unit,
-) {
-    val brief = (state as? LatestNoticeState.Ready)?.brief
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.latest_notice_summary), fontWeight = FontWeight.Bold)
-            if (brief != null) {
-                Text(stringResource(R.string.summary_course, courseNames[brief.courseId]?.takeIf(String::isNotBlank) ?: stringResource(R.string.unknown_course_name)),
-                    style = MaterialTheme.typography.labelMedium)
-                Text(brief.title, fontWeight = FontWeight.SemiBold)
-                Text(brief.line.text)
-                Text(
-                    stringResource(when (brief.line.origin) {
-                        NoticeSummaryOrigin.ON_DEVICE -> R.string.notice_summary_device
-                        NoticeSummaryOrigin.PERSONAL_SERVER -> R.string.notice_summary_server
-                        NoticeSummaryOrigin.EXCERPT -> R.string.notice_summary_excerpt
-                    }),
-                    fontSize = 12.sp,
-                )
-            } else when (state) {
-                LatestNoticeState.Loading -> Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(stringResource(R.string.notice_summary_loading))
-                }
-                LatestNoticeState.Unavailable -> Text(stringResource(R.string.notice_summary_unavailable))
-                else -> Text(stringResource(R.string.notice_summary_empty))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { onSummarize(brief) }) { Text(stringResource(R.string.quick_summarize)) }
-                if (state == LatestNoticeState.Unavailable) {
-                    TextButton(onClick = onRetry) { Text(stringResource(R.string.retry_notice_summary)) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun HomeScreen(
     isDemo: Boolean,
     onQuickSummary: (LatestNoticeBrief?) -> Unit,
@@ -119,7 +71,9 @@ internal fun HomeScreen(
     onPendingChangesClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val width = LocalWindowInfo.current.containerSize.width
+    val wide = with(LocalDensity.current) { width.toDp() >= 680.dp }
+    val sidePadding = if (wide) 22.dp else 16.dp
 
     val app = context.applicationContext as MadApplication
     val dependencies = remember(app) { app.dependencies }
@@ -129,6 +83,8 @@ internal fun HomeScreen(
     val state = latestNotice
     val notice = when {
         owner == null -> LatestNoticeState.Empty
+        state is LatestNoticeState.Generating && (state.owner != owner || state.provider != usage.activeProvider) ->
+            LatestNoticeState.Loading
         state is LatestNoticeState.Ready && (state.owner != owner || when (state.brief.line.origin) {
             NoticeSummaryOrigin.ON_DEVICE -> usage.activeProvider != SummaryProvider.DEVICE
             NoticeSummaryOrigin.PERSONAL_SERVER -> usage.activeProvider != SummaryProvider.SERVER
@@ -240,7 +196,7 @@ internal fun HomeScreen(
 
     LaunchedEffect(selectedDate, hasAnyTask, scrollAfterDateSelection, pendingChanges.size) {
         if (scrollAfterDateSelection) {
-            // Header (0), Calendar (1), optional pending banner, School task summary, optional error.
+            // Header (0), optional pending banner, Calendar, School task summary, optional error.
             // Scroll directly to the first applicable date section.
             val pendingOffset = if (pendingChanges.isNotEmpty()) 1 else 0
             val itemIndex = if (hasAnyTask) {
@@ -259,12 +215,12 @@ internal fun HomeScreen(
             .fillMaxSize()
             .background(Color(0xFFF8F9FB)),
         contentPadding = PaddingValues(
-            start = 22.dp,
-            end = 22.dp,
-            top = if (isLandscape) 12.dp else 40.dp,
+            start = sidePadding,
+            end = sidePadding,
+            top = 12.dp,
             bottom = 16.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             Row(
@@ -276,32 +232,37 @@ internal fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(vertical = if (isLandscape) 8.dp else 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                        .padding(vertical = if (wide) 4.dp else 0.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (wide) 5.dp else 0.dp)
                 ) {
                     Text(
                         text = if (isDemo) "Hi, Serena!" else "My schedule",
                         color = Color(0xFF171923),
-                        fontSize = 24.sp,
+                        fontSize = if (wide) 24.sp else 21.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Text(
-                        text = "Here's your day at a glance",
-                        color = Color(0xFF9297A2),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (wide) {
+                        Text(
+                            text = "Here's your day at a glance",
+                            color = Color(0xFF65738B),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        AccountButton(isDemo, onAccountClick, compact = true)
+                    }
                 }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (wide) AccountButton(isDemo, onAccountClick)
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -350,10 +311,17 @@ internal fun HomeScreen(
                     }
                 }
             }
-            TextButton(onClick = onAccountClick) {
-                Text(if (isDemo) "Demo account" else "School account")
-            }
+            Spacer(Modifier.height(6.dp))
             NoticeSummaryCard(notice, courseNames, app::noticeSettingsChanged, onQuickSummary)
+        }
+
+        if (pendingChanges.isNotEmpty()) {
+            item(key = "pending-changes-banner") {
+                PendingChangesBanner(
+                    count = pendingChanges.size,
+                    onClick = onPendingChangesClick
+                )
+            }
         }
 
         item {
@@ -387,15 +355,6 @@ internal fun HomeScreen(
                     scrollAfterDateSelection = true
                 }
             )
-        }
-
-        if (pendingChanges.isNotEmpty()) {
-            item(key = "pending-changes-banner") {
-                PendingChangesBanner(
-                    count = pendingChanges.size,
-                    onClick = onPendingChangesClick
-                )
-            }
         }
 
         // Explicitly labelled as SCHOOL assignments: the repository's
@@ -555,6 +514,16 @@ internal fun HomeScreen(
     }
 }
 
+@Composable
+private fun AccountButton(isDemo: Boolean, onClick: () -> Unit, compact: Boolean = false) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = if (compact) PaddingValues(0.dp) else ButtonDefaults.TextButtonContentPadding,
+    ) {
+        Text(if (isDemo) "Demo account" else "School account")
+    }
+}
+
 // Compact reusable summary cell. Values come from CalendarRepository.observeWorkSummary.
 @Composable
 private fun HomeSummaryMetric(
@@ -567,7 +536,7 @@ private fun HomeSummaryMetric(
     Column(
         modifier = modifier
             .background(cardColor, RoundedCornerShape(15.dp))
-            .padding(horizontal = 6.dp, vertical = 12.dp),
+            .padding(horizontal = 6.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {

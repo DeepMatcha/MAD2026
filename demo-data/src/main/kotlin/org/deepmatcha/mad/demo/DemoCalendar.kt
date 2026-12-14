@@ -108,11 +108,10 @@ internal class DemoCalendar(
     override suspend fun resolvePendingChange(changeId: String, approve: Boolean): ApiResult<Unit> {
         val change = pending.value.find { it.id == changeId } ?: return null.asResult()
         if (approve) {
-            val nextDate = LocalDate.parse(checkNotNull(change.newValue))
-            events.update { list ->
-                list.map { item ->
-                    if (item.id != change.itemId) item
-                    else item.copy(startAt = item.startAt.copy(date = nextDate), endAt = item.endAt?.copy(date = nextDate))
+            local.assignments.update { list ->
+                list.map { assignment ->
+                    if (assignment.id == change.itemId) assignment.copy(dueAt = fixtures.revisedDue)
+                    else assignment
                 }
             }
         }

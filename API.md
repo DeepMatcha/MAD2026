@@ -228,6 +228,7 @@ eClass 연결 및 동기화 시 현재 정규학기의 활성 수강 과목을 �
 | `save(baseUrl, modelId, apiKey)` | `ApiResult<PersonalAiSettings>`. 빈 키는 키 제거, null은 같은 주소의 저장된 키 유지 |
 | `testConnection()` | `ApiResult<ConnectionTestResult>`. 서버 모델 목록 및 지정 모델 확인 |
 | `summarize(source)` | `ApiResult<String>`. 원문에 있는 근거 구절을 확인한 한국어 요약, 최대 세 항목 |
+| `summarizeNoticeWithEvidence(approved, source, stillApproved)` | `ApiResult<CitedSummary>`. 홈 자동 요약용 한 문장과 입력에서 찾은 인용문을 반환한다. 승인한 계정과 전송 대상이 계속 유효한지 확인한다. 기존 `summarizeNotice`는 요약 문장만 반환한다. |
 | `askCanvas(question, account, demo, approved, stillApproved)` | `ApiResult<SchoolResearchResult>`. 현재 계정과 승인한 서버의 사용자 요청. 질문 시점 이후 확인한 과목 자료와 필요한 PDF를 사용하고, 조회 제한·실패를 답변에 표시한다. `stillApproved`는 계정·전송 동의가 계속 유효한지 검사한다. |
 | `researchSchool(goal, school)` | `ApiResult<SchoolResearchResult>`. 현재 계정에 동기화한 수업 자료의 답변 및 실제로 읽은 자료의 제목 |
 | `compareSchoolSchedules(goal, school, extraDocuments)` | 현재 학기 본문과 기기 PDF 중 모델이 연 문서에서 실제 원문을 검증하고 두 개 이상 자료의 비교 결과를 반환 |

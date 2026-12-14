@@ -2,6 +2,7 @@ package org.deepmatcha.mad
 
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.text.Normalizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,6 +32,7 @@ internal data class NoticeSummaryLine(
     val text: String,
     val origin: NoticeSummaryOrigin,
     val cacheable: Boolean = true,
+    val evidence: IntRange? = null,
 )
 
 internal data class LatestNoticeBrief(
@@ -38,10 +40,13 @@ internal data class LatestNoticeBrief(
     val courseId: String,
     val title: String,
     val line: NoticeSummaryLine,
+    val body: String = "",
+    val fromCache: Boolean = false,
 )
 
 internal sealed interface LatestNoticeState {
     data object Loading : LatestNoticeState
+    data class Generating(val owner: String, val courseId: String, val title: String, val provider: SummaryProvider) : LatestNoticeState
     data object Empty : LatestNoticeState
     data object Unavailable : LatestNoticeState
     data class Ready(val owner: String, val brief: LatestNoticeBrief) : LatestNoticeState
@@ -59,6 +64,7 @@ internal class LatestNoticeSummary(
     private val cache: LatestNoticeCache,
     private val generate: suspend (Resource) -> NoticeSummaryLine?,
     private val profile: String = "v1",
+    private val activeProvider: SummaryProvider? = null,
 ) {
     fun observe(owner: String, foreground: StateFlow<Boolean>? = null, syncIdle: Flow<Boolean> = flowOf(true)): Flow<LatestNoticeState> {
         require(owner.isNotBlank())
@@ -83,7 +89,7 @@ internal class LatestNoticeSummary(
         return selected
             .map { notice -> notice?.copy(
                 title = visibleDocumentText(notice.title).trim(),
-                contentText = visibleDocumentText(notice.contentText.orEmpty()).trim(),
+                contentText = Normalizer.normalize(visibleDocumentText(notice.contentText.orEmpty()).trim(), Normalizer.Form.NFC),
             ) }
             .distinctUntilChanged { old, new ->
                 old?.id == new?.id && old?.courseId == new?.courseId &&
@@ -92,7 +98,8 @@ internal class LatestNoticeSummary(
             .flatMapLatest { notice ->
                 if (notice == null) return@flatMapLatest flowOf<LatestNoticeState>(LatestNoticeState.Empty)
                 flow<LatestNoticeState> {
-                    val key = fingerprint(profile, notice.title, notice.contentText.orEmpty())
+                    val body = notice.contentText.orEmpty()
+                    val key = fingerprint(profile, notice.title, body)
                     val cached = try {
                         cache.read(owner, notice.id, key)
                     } catch (cancelled: CancellationException) {
@@ -101,7 +108,9 @@ internal class LatestNoticeSummary(
                         null
                     }
                     val line = cached ?: run {
-                        emit(LatestNoticeState.Loading)
+                        if (activeProvider != null && body.isNotBlank()) {
+                            emit(LatestNoticeState.Generating(owner, notice.courseId, notice.title, activeProvider))
+                        } else emit(LatestNoticeState.Loading)
                         generate(notice)?.also { generated ->
                             currentCoroutineContext().ensureActive()
                             if (generated.cacheable) {
@@ -117,7 +126,7 @@ internal class LatestNoticeSummary(
                     }
                     emit(if (line == null) LatestNoticeState.Unavailable else LatestNoticeState.Ready(
                         owner,
-                        LatestNoticeBrief(notice.id, notice.courseId, notice.title, line)
+                        LatestNoticeBrief(notice.id, notice.courseId, notice.title, line, body, fromCache = cached != null)
                     ))
                 }.catch { emit(LatestNoticeState.Unavailable) }
             }
