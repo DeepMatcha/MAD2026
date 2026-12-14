@@ -29,12 +29,13 @@ PATTERNS = (
     ("jwt-token", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")),
 )
 
+# In native libraries an unquoted value ends at the C string's NUL terminator.
 ASSIGNMENT = re.compile(
     r'''(?im)(?<![\w-])["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|'''
     r'''auth[_-]?token|token|password|passwd|client[_-]?secret|secret[_-]?key|'''
     r'''aws[_-]?secret[_-]?access[_-]?key|session[_-]?cookie|'''
     r'''_authToken|_auth)["']?\s*[:=]\s*'''
-    r'''(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s\#,'";\}\)]+))'''
+    r'''(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\x00\s\#,'";\}\)]+))'''
 )
 BEARER = re.compile(r"(?i)\b(?:authorization\s*[:=]\s*[\"']?|bearer\s+)(?:bearer\s+)?([A-Za-z0-9._~+/-]{12,}=*)")
 CREDENTIAL_URL = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@]+:([^\s/@]+)@")
