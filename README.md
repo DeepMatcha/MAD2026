@@ -1,10 +1,44 @@
 # MOA · MAD2026
 
-MOA is an Android planner for students at Chung-Ang University. It brings eClass announcements, assignments, a weekly timetable and personal notes together. When a deadline changes, you can check the original announcement and decide whether to update your planner.
+**Mobile App Development · Fall 2026 · Chung-Ang University · Team 11 (NAYA)**
+
+MOA is an Android planner for Chung-Ang University students. It brings eClass announcements and assignments together with your weekly timetable and course notes. If an instructor moves a deadline, you can read the original announcement, compare the two dates and decide whether to update your planner.
 
 **[Download the signed APK for Android](https://raw.githubusercontent.com/DeepMatcha/MAD2026/main/MAD2026-0.1.9.apk)** · Version 0.1.9 · 67.2 MiB · Android 8.0 (API 26) or later
 
-The [APK](./MAD2026-0.1.9.apk) is also in the repository root. Open it on an Android device to install the app. Look for **MAD2026** in the app drawer. The built-in demo works without a school account, API key or model download.
+The [APK](./MAD2026-0.1.9.apk) is also in the repository root. Open it on an Android device to install the app. Look for **MAD2026** in the app drawer. The [built-in demo](#try-a-deadline-change) works without a school account, API key or model download.
+
+## App screenshots
+
+| Home | School sync | Note editor | Reminder settings |
+| :---: | :---: | :---: | :---: |
+| [<img src="docs/screenshots/home.png" width="210" alt="Home calendar with assignment counts for the selected day">](docs/screenshots/home.png) | [<img src="docs/screenshots/school-sync.png" width="210" alt="School Sync with a separate switch for each course">](docs/screenshots/school-sync.png) | [<img src="docs/screenshots/note-editor.png" width="210" alt="Lab report draft with a course folder, date and time">](docs/screenshots/note-editor.png) | [<img src="docs/screenshots/settings.png" width="210" alt="Settings with a reminder set for one hour before the deadline">](docs/screenshots/settings.png) |
+
+## Key features
+
+| Feature | What you can do |
+| --- | --- |
+| Daily overview | Read the latest announcement on **Home** and select a day to see what's due. Hide completed items in **Settings** to focus on unfinished work. |
+| Assignment tracking | Use **Mark as done** to track your own progress. **Submitted** means eClass has recorded your submission. |
+| Deadline changes | Compare the saved deadline with the new date from eClass. Choose **Keep current** or **Apply new date** without changing the course record. |
+| Weekly timetable | Switch between **Timetable** and **Tasks**. Search the current CAU course schedule, enter classes manually or add personal events. |
+| Course notes | Read notices and create, edit or delete personal notes in each course folder. Add a date and optional time to see a note on **Home** and **Weekly**. |
+| Account and sync | Choose which courses to sync and how often. Retry a failed sync, replace your access token or sign out on this device. |
+| Reminders | Turn on notifications for new assignments and choose how far in advance to receive deadline reminders. |
+| [AI summaries](#optional-ai-features) | Summarize announcements and assignment descriptions. For dates found in text-based PDFs, check the quoted passage and page number. |
+
+For your own courses, enter a personal eClass access token on the sign-in screen and select **Connect**. Use **Settings** → **Sync status & courses** to manage the connection. Course materials and submission status depend on what your account can access.
+
+## Team NAYA
+
+NAYA stands for *No Apple Yes Android*.
+
+| Member | Role | Contributions |
+| --- | --- | --- |
+| Ryu Soojung | Frontend | Home, course folders, note editor and AI Summary screen |
+| Choi Seongwook | Frontend | Weekly timetable, sign-in, settings and course sync screens |
+| Ryu Seungwoo | Backend | Local storage for personal events and notes, deadline reminders and app testing |
+| Park JuHyeong | Backend | eClass synchronization, on-device AI and app integration |
 
 ## Try a deadline change
 
@@ -14,17 +48,6 @@ The [APK](./MAD2026-0.1.9.apk) is also in the repository root. Open it on an And
 4. Choose **Apply new date** → **View assignment**. Check the new deadline in **Weekly** and **Notes** → **Mobile App Development**. If the date falls in the next week, advance the timetable by one week.
 
 **Keep current** preserves the previous date. Both choices affect only the planner. To repeat the demo, select **Demo account** → **Exit demo** and enter the demo again. This resets the sample assignments and summary.
-
-## Planner features
-
-| Screen | What you can do |
-| --- | --- |
-| Home | Read the latest announcement, review date changes, select a day and check assignment counts. |
-| Weekly | Switch between **Timetable** and **Tasks**, add personal events, and search the current CAU timetable or enter classes manually. |
-| Notes | Browse course folders, read school notices, and create personal notes with optional dates and times. Dated notes also appear on the calendar. |
-| Settings | Choose courses to sync, check sync status, configure reminders and control whether completed items are visible. |
-
-For your own courses, enter a personal eClass access token on the sign-in screen and select **Connect**. Use **Settings** → **Sync status & courses** to manage the connection. Course materials and submission status depend on what your account can access.
 
 ## Optional AI features
 
