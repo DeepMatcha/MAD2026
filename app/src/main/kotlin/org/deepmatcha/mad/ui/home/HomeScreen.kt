@@ -3,7 +3,9 @@ package org.deepmatcha.mad.ui.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -79,6 +81,11 @@ fun HomeScreen(
             includeCompleted = true
         )
     }.collectAsState(initial = emptyList())
+
+    val pendingChanges by remember(dependencies) {
+        dependencies.calendar.observePendingChanges()
+    }.collectAsState(initial = emptyList())
+    var resolvingChange by remember { mutableStateOf(false) }
 
     val courseNames = courses.associate {
         it.id to it.name
@@ -175,6 +182,57 @@ fun HomeScreen(
                     color = MoaRed,
                     fontSize = 13.sp
                 )
+            }
+        }
+
+        if (pendingChanges.isNotEmpty()) {
+            item {
+                Text("날짜 변경 확인", fontWeight = FontWeight.Bold)
+            }
+        }
+        items(pendingChanges, key = { "change-${it.id}" }) { change ->
+            val label = when (change.field) {
+                "dueAt" -> "마감일"
+                "availableAt" -> "공개일"
+                else -> "일정 날짜"
+            }
+            val calendarTitle = calendarItems.firstOrNull { it.id == change.itemId }?.title
+            val title by produceState(calendarTitle ?: "이름 확인 중", dependencies, change, calendarTitle) {
+                val unavailable = "이름을 불러오지 못한 일정 (${change.itemId})"
+                value = calendarTitle ?: when (change.field) {
+                    "dueAt", "availableAt" -> when (val item = dependencies.school.getAssignment(change.itemId)) {
+                        is ApiResult.Success -> item.data.title
+                        is ApiResult.Failure -> unavailable
+                    }
+                    else -> when (val item = dependencies.calendar.getCalendarItem(change.itemId)) {
+                        is ApiResult.Success -> item.data.title
+                        is ApiResult.Failure -> unavailable
+                    }
+                }
+            }
+            val resolve: (Boolean) -> Unit = { approve ->
+                if (!resolvingChange) {
+                    resolvingChange = true
+                    scope.launch {
+                        try {
+                            errorMessage = when (dependencies.calendar.resolvePendingChange(change.id, approve)) {
+                                is ApiResult.Success -> null
+                                is ApiResult.Failure -> "날짜 변경을 처리하지 못했어요."
+                            }
+                        } finally {
+                            resolvingChange = false
+                        }
+                    }
+                }
+            }
+            Column {
+                Text("$title · $label", fontWeight = FontWeight.SemiBold)
+                Text("기존: ${change.oldValue ?: "날짜 없음"}")
+                Text("제안: ${change.newValue ?: "날짜 없음"}")
+                Row {
+                    TextButton(onClick = { resolve(false) }, enabled = !resolvingChange) { Text("기존 날짜 유지") }
+                    TextButton(onClick = { resolve(true) }, enabled = !resolvingChange) { Text("변경 승인") }
+                }
             }
         }
 

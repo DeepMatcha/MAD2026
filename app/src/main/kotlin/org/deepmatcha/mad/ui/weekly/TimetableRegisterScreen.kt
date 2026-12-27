@@ -601,7 +601,10 @@ private fun ClassTimeEditor(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val course = courses.firstOrNull { it.id == courseId }
-    val title = course?.name ?: customTitle.trim()
+    val title = when {
+        entry != null && courseId != null && entry.courseId == courseId -> entry.title
+        else -> course?.name ?: customTitle.trim()
+    }
     val palette = classPalette(course?.id, title, courseOrder)
 
     fun pickTime(initial: LocalTime, onPicked: (LocalTime) -> Unit) {
@@ -650,7 +653,7 @@ private fun ClassTimeEditor(
                 dependencies.timetable.updateTimetableEntry(
                     entry.id,
                     TimetableEntryPatch(
-                        courseId = PatchField.Set(course?.id),
+                        courseId = PatchField.Set(courseId),
                         title = PatchField.Set(title),
                         dayOfWeek = PatchField.Set(slot.day),
                         startTime = PatchField.Set(slot.start),
@@ -726,7 +729,7 @@ private fun ClassTimeEditor(
                         ) {
                             ColorDot(palette.line)
                             Text(
-                                text = course?.name ?: "목록에 없는 수업",
+                                text = course?.name ?: if (courseId != null) title else "목록에 없는 수업",
                                 color = WeeklyInk,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
@@ -779,7 +782,7 @@ private fun ClassTimeEditor(
             }
 
             // 과목이 없는 수업은 이름을 직접 적는다
-            if (course == null) {
+            if (courseId == null) {
                 FieldGroup(label = "수업 이름") {
                     InputBox(onClick = null) {
                         BasicTextField(
