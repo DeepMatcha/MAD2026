@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.backend.ai
 
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.time.LocalDate
 import kotlinx.coroutines.flow.flowOf
@@ -66,6 +67,160 @@ class SchoolCacheResearchTest {
         }
     }
 
+    @Test fun noticeLeadsFromCrowdedIndexToOnlyItsAllowedCoursePdf() = runBlocking {
+        val target = course("Design").copy(id = "local:target", source = source.copy(externalId = "410041"))
+        val other = course("Other").copy(id = "local:other", source = source.copy(externalId = "420042"))
+        val ref = SchoolDocumentRef("pdf:${target.id}:610061", target.id, "Handbook", ResourceKind.FILE)
+        val notice = Resource("private-notice-id", target.id, ResourceKind.NOTICE, "Workshop", """
+            준비 사항은 <a data-api-endpoint="/api/v1/courses/410041/files/610061?verifier=fixture-only">첨부 안내서</a> 참조.
+            <a href="/courses/420042/files/620062">/courses/420042/files/620062</a>
+        """.trimIndent(), source, null, attachments = listOf("630063", "640064", "650065", "660066").map {
+            SchoolFileLink(it, "Unverified attachment name", "application/pdf")
+        })
+        val noise = (1..30).map { notice.copy(id = "r$it", title = "Other notice $it", contentText = "Other text", attachments = null) }
+        val catalog = listOf(ref,
+            ref.copy(id = "pdf:${target.id}:620062", title = "File linked via foreign course"),
+            ref.copy(id = "pdf:${other.id}:630063", title = "Wrong prefix"),
+            ref.copy(id = "pdf:${target.id}:640064", courseId = other.id, title = "Wrong owner"),
+            ref.copy(id = "pdf:${target.id}:650065", kind = ResourceKind.NOTICE, title = "Not a PDF"),
+            ref.copy(id = "pdf:${target.id}:670067", title = "Not linked"))
+        val listed = mutableListOf<String>()
+        val read = mutableListOf<String>()
+        val repository = repository(listOf(target, other), resources = noise + notice, list = {
+            listed += it
+            ApiResult.Success(catalog)
+        }, read = {
+            read += it
+            ApiResult.Success(listOf(DocumentSection(1, "Cover material. ".repeat(600)),
+                DocumentSection(7, "기한: 4월 19일. 조건: 2인 팀.\nhttps://example.test/private?key=local-only")))
+        })
+        val requests = mutableListOf<String>()
+        val model = PersonalServerClient { _, _, request ->
+            requests += requireNotNull(request)
+            val page = observation(request)
+            when (requests.size) {
+                1 -> {
+                    assertTrue(listed.isEmpty())
+                    assertEquals(24, page.getAsJsonArray("links").size())
+                    assertFalse(request.contains("Handbook"))
+                    open(page, "Design · 공지 · Workshop")
+                }
+                2 -> {
+                    assertEquals(listOf(target.id), listed)
+                    assertTrue(read.isEmpty())
+                    assertEquals(1, page.getAsJsonArray("links").size())
+                    assertFalse(request.contains("4월 19일"))
+                    toolCall(page.getAsJsonArray("links").single().asJsonObject["linkId"].asString)
+                }
+                3 -> {
+                    assertEquals(listOf(ref.id), read)
+                    val text = page["text"].asString
+                    assertTrue(text.contains("Handbook"))
+                    val evidence = text.lines().dropWhile { it != "PDF 7쪽" }.take(2)
+                    answer(evidence.joinToString(" · ") + " " + page["path"].asString)
+                }
+                else -> error("Unexpected extra model call")
+            }
+        }
+        val result = (runSchoolResearch(model, config, "Design Workshop 기한 조건", repository) as ApiResult.Success).data
+        val pdfLabel = "Design · 첨부 PDF · Handbook"
+        assertEquals(listOf("Design · 공지 · Workshop", pdfLabel), result.sources)
+        assertEquals("PDF 7쪽 · 기한: 4월 19일. 조건: 2인 팀. $pdfLabel", result.answer.lineSequence().first())
+        for (privateValue in listOf("private-notice-id", target.id, other.id, "410041", "420042", "610061", "620062",
+            "example.test/private", "local-only", "fixture-only", "Unverified attachment name")) {
+            assertFalse(privateValue, requests.any { it.contains(privateValue) })
+        }
+    }
+
+    @Test fun assignmentAttachmentFailuresAreReportedWithoutCitingUnreadPdfOrSendingDiagnostics() = runBlocking {
+        val course = course("Methods")
+        val task = Assignment("work", course.id, "Paper", "See attachment.", null, null, null, null, null, false, false, false, source)
+        val duplicate = Resource(task.id, course.id, ResourceKind.ASSIGNMENT, "Duplicate", "Do not send", source, null,
+            listOf(SchoolFileLink("710071", null, null)))
+        val ref = SchoolDocumentRef("pdf:${course.id}:710071", course.id, "Rubric", ResourceKind.FILE)
+        val denied = ApiResult.Failure(ApiErrorCode.FORBIDDEN, false, "private-transport-diagnostic")
+        val invalid = ApiResult.Failure(ApiErrorCode.PARSE_FAILED, false, "private-extractor-diagnostic")
+        for (readResult in listOf(denied, invalid, ApiResult.Success(listOf(DocumentSection(3, "   "))))) {
+            val repository = repository(listOf(course), listOf(task), listOf(duplicate), list = { ApiResult.Success(listOf(ref)) },
+                read = { assertEquals(ref.id, it); readResult })
+            var calls = 0
+            val model = PersonalServerClient { _, _, request ->
+                val page = observation(requireNotNull(request))
+                for (privateValue in listOf("Duplicate", "Do not send", "710071", "diagnostic"))
+                    assertFalse(request.contains(privateValue))
+                when (++calls) {
+                    1 -> {
+                        assertEquals(1, page.getAsJsonArray("links").size())
+                        open(page, "Methods · 과제 · Paper")
+                    }
+                    2 -> {
+                        assertTrue(page["text"].asString.contains("See attachment."))
+                        open(page, "Methods · 첨부 PDF · Rubric")
+                    }
+                    3 -> {
+                        assertTrue(page["error"].asString.contains("미확인"))
+                        answer("확인된 기한 없음")
+                    }
+                    else -> error("Unexpected extra model call")
+                }
+            }
+            val result = (runSchoolResearch(model, config, "Paper 기한", repository) as ApiResult.Success).data
+            assertEquals(listOf("Methods · 과제 · Paper"), result.sources)
+            assertTrue(result.answer.contains("Rubric"))
+            assertTrue(result.answer.contains("미확인"))
+            assertFalse(result.answer.contains("diagnostic"))
+        }
+    }
+
+    @Test fun missingCatalogEntriesWarnOnlyForConfirmedPdfsAndKeepAllowedLinks() = runBlocking {
+        val course = course("Methods")
+        val files = listOf(SchoolFileLink("71", "Guide", "application/pdf"), SchoolFileLink("72", "Rules.PDF", null),
+            SchoolFileLink("73", "Supplement", null))
+        val notice = Resource("notice", course.id, ResourceKind.NOTICE, "Workshop", "Bring notes.", source, null, files)
+        for (allowedCount in 0..2) {
+            val catalog = files.take(allowedCount).map {
+                SchoolDocumentRef("pdf:${course.id}:${it.id}", course.id, it.name!!, ResourceKind.FILE)
+            }
+            val repository = repository(listOf(course), resources = listOf(notice), list = { ApiResult.Success(catalog) })
+            var calls = 0
+            val model = PersonalServerClient { _, _, request ->
+                val page = observation(requireNotNull(request))
+                if (++calls == 1) open(page, "Methods · 공지 · Workshop") else {
+                    assertEquals(catalog.map { "Methods · 첨부 PDF · ${it.title}" },
+                        page.getAsJsonArray("links").map { it.asJsonObject["label"].asString })
+                    assertEquals(allowedCount < 2, page["text"].asString.contains("미확인"))
+                    answer("Bring notes.")
+                }
+            }
+            val result = (runSchoolResearch(model, config, "Workshop", repository) as ApiResult.Success).data
+            assertEquals(allowedCount < 2, result.answer.contains("Methods · 공지 · Workshop: 첨부 자료 미확인"))
+        }
+    }
+
+    @Test fun catalogFailureKeepsNoticeReadableWithoutOfferingAttachment() = runBlocking {
+        val course = course("Methods")
+        val notice = Resource("notice", course.id, ResourceKind.NOTICE, "Workshop", "Bring a notebook.", source, null,
+            listOf(SchoolFileLink("720072", "Guide.pdf", "application/pdf")))
+        val repository = repository(listOf(course), resources = listOf(notice), list = {
+            ApiResult.Failure(ApiErrorCode.FORBIDDEN, false, "private-list-diagnostic")
+        })
+        var calls = 0
+        val model = PersonalServerClient { _, _, request ->
+            val page = observation(requireNotNull(request))
+            if (++calls == 1) open(page, "Methods · 공지 · Workshop") else {
+                assertTrue(page.getAsJsonArray("links").isEmpty)
+                assertTrue(page["text"].asString.contains("Bring a notebook."))
+                assertTrue(page["text"].asString.contains("미확인"))
+                assertFalse(request.contains("private-list-diagnostic"))
+                answer("Bring a notebook.")
+            }
+        }
+        val result = (runSchoolResearch(model, config, "Workshop", repository) as ApiResult.Success).data
+        assertEquals(listOf("Methods · 공지 · Workshop"), result.sources)
+        assertTrue(result.answer.contains("미확인"))
+        assertFalse(result.answer.contains("private-list-diagnostic"))
+    }
+
     @Test fun emptyCacheDoesNotContactModelAndUnopenedSourcesCannotSupportAnAnswer() = runBlocking {
         val course = course("Methods")
         val model = PersonalServerClient { _, _, _ -> error("empty cache contacted model") }
@@ -80,17 +235,29 @@ class SchoolCacheResearchTest {
 
     private fun course(name: String) = Course(name, name, source, true, SyncStatus(SyncState.IDLE, null, null, null))
 
-    private fun repository(courses: List<Course>, assignments: List<Assignment> = emptyList(), resources: List<Resource> = emptyList()) =
+    private fun repository(courses: List<Course>, assignments: List<Assignment> = emptyList(), resources: List<Resource> = emptyList(),
+        list: (String) -> ApiResult<List<SchoolDocumentRef>> = { error("Unexpected document listing") },
+        read: (String) -> ApiResult<List<DocumentSection>> = { error("Unexpected document read") }) =
         object : SchoolRepository by DemoMadDependencies.create().school {
             override fun observeCourses() = flowOf(courses)
             override fun observeAssignments(courseId: String?, includeCompleted: Boolean, includeHidden: Boolean) =
                 flowOf(assignments)
             override fun observeResources(courseId: String, kinds: Set<ResourceKind>?) =
                 flowOf(resources.filter { it.courseId == courseId })
+            override suspend fun listDocuments(courseId: String) = list(courseId)
+            override suspend fun readDocument(id: String) = read(id)
         }
 
-    private fun toolCall() = response("""{"finish_reason":"tool_calls","message":{"content":null,"tool_calls":[
-        {"id":"1","type":"function","function":{"name":"open_link","arguments":"{\"linkId\":\"L1\"}"}}]}}""")
+    private fun observation(request: String): JsonObject {
+        val content = JsonParser.parseString(request).asJsonObject.getAsJsonArray("messages").last().asJsonObject["content"].asString
+        return JsonParser.parseString(content.substringAfter("Starting page observation:\n")).asJsonObject
+    }
+
+    private fun open(page: JsonObject, label: String) = toolCall(page.getAsJsonArray("links")
+        .single { it.asJsonObject["label"].asString == label }.asJsonObject["linkId"].asString)
+
+    private fun toolCall(linkId: String = "L1") = response("""{"finish_reason":"tool_calls","message":{"content":null,"tool_calls":[
+        {"id":"1","type":"function","function":{"name":"open_link","arguments":"{\"linkId\":\"$linkId\"}"}}]}}""")
     private fun answer(text: String) = response("""{"finish_reason":"stop","message":{"content":"$text"}}""")
     private fun response(choice: String) = ApiResult.Success(PersonalServerResponse(200, """{"choices":[$choice]}"""))
 }
