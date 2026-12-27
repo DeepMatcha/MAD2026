@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest" tests="1" skipped="0" failures="1" errors="0" timestamp="2026-12-05T18:56:51.250Z" hostname="test-host" time="77.151">
+  <properties/>
+  <testcase name="runSchoolScheduleComparisonReportsOldNewDeadlinesAndThirdFileReadFailure" classname="org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest" time="77.151">
+    <failure message="java.lang.AssertionError: Expected ApiResult.Success, got Failure(code=SOURCE_UNAVAILABLE, retryable=false, detail=school_compare_no_evidence)" type="java.lang.AssertionError">java.lang.AssertionError: Expected ApiResult.Success, got Failure(code=SOURCE_UNAVAILABLE, retryable=false, detail=school_compare_no_evidence)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest$runSchoolScheduleComparisonReportsOldNewDeadlinesAndThirdFileReadFailure$1.invokeSuspend(PdfHarnessLiveQaTest.kt:221)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source)
+	at org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest.runSchoolScheduleComparisonReportsOldNewDeadlinesAndThirdFileReadFailure(PdfHarnessLiveQaTest.kt:175)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.runTestClass(JUnitTestClassExecutor.java:122)
+	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.execute(JUnitTestClassExecutor.java:68)
+	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.execute(JUnitTestClassExecutor.java:43)
+	at org.gradle.api.internal.tasks.testing.junit.AbstractJUnitTestClassProcessor.processTestClass(AbstractJUnitTestClassProcessor.java:61)
+	at org.gradle.api.internal.tasks.testing.SuiteTestClassProcessor.processTestClass(SuiteTestClassProcessor.java:54)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:36)
+	at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:24)
+	at org.gradle.internal.dispatch.ContextClassLoaderDispatch.dispatch(ContextClassLoaderDispatch.java:33)
+	at org.gradle.internal.dispatch.ProxyDispatchAdapter$DispatchingInvocationHandler.invoke(ProxyDispatchAdapter.java:92)
+	at jdk.proxy1/jdk.proxy1.$Proxy4.processTestClass(Unknown Source)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker$2.run(TestWorker.java:177)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.executeAndMaintainThreadName(TestWorker.java:126)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.execute(TestWorker.java:103)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.execute(TestWorker.java:63)
+	at org.gradle.process.internal.worker.child.ActionExecutionWorker.execute(ActionExecutionWorker.java:56)
+	at org.gradle.process.internal.worker.child.SystemApplicationClassLoaderWorker.call(SystemApplicationClassLoaderWorker.java:122)
+	at org.gradle.process.internal.worker.child.SystemApplicationClassLoaderWorker.call(SystemApplicationClassLoaderWorker.java:72)
+	at worker.org.gradle.process.internal.worker.GradleWorkerMain.run(GradleWorkerMain.java:69)
+	at worker.org.gradle.process.internal.worker.GradleWorkerMain.main(GradleWorkerMain.java:74)
+</failure>
+  </testcase>
+  <system-out><![CDATA[QA last message: {"role":"user","content":"Goal: Compare schedules in Korean as of 2026-12-06 (Asia/Seoul). Choose and open at least two different documents using open_link.\nCompare dates, deadlines, conditions, changes and conflicts. A newer date alone does not establish that an old notice was replaced.\nIf the sources do not settle an issue, say so. Only material you read is evidence. The index contains titles only.\nIf a document fails to open, do not guess its content; say that conclusions depending on it are withheld.\nIn your final reply provide a single JSON object with \"answer\" (short Korean comparison), \"deadline_status\" and \"evidence\" (an array).\nFor each distinct source include {\"excerpt\":\"the observed excerpt ID\",\"quote\":\"an exact short quote copied from that excerpt\"}.\nUse quotes of 4–240 characters. Link IDs are for opening documents; excerpt IDs are printed with the actual text.\n\"deadline_status\" is \"changed\" or \"conflict\" if the answer says a date or deadline changed or conflicts, else \"other\". Only then cite both deadlines with different quotes: add \"deadline\":\"previous\" to the earlier or original one and \"deadline\":\"new\" to the changed or conflicting one.\nQuestion:\n로보틱스 캡스톤 기말 보고서의 이전 마감일과 변경된 마감일을 기존_일정표.pdf, 변경_일정표.pdf, 보충_일정.pdf를 모두 확인해 비교하고, 읽지 못한 파일이 있으면 반드시 알려줘.\nStarting page observation:\n{\"page\":1,\"path\":\"/comparison\",\"text\":\"일정 비교 자료 목록\",\"links\":[{\"linkId\":\"L1\",\"label\":\"로보틱스 캡스톤 · PDF · 기존_일정표.pdf\",\"path\":\"/comparison/documents/1\"},{\"linkId\":\"L2\",\"label\":\"로보틱스 캡스톤 · PDF · 변경_일정표.pdf\",\"path\":\"/comparison/documents/2\"},{\"linkId\":\"L3\",\"label\":\"로보틱스 캡스톤 · PDF · 보충_일정.pdf\",\"path\":\"/comparison/documents/3\"}]}"}
+QA content: "세 문서를 모두 열어 확인하겠습니다." calls: [{"id":"example-call","type":"function","function":{"name":"open_link","arguments":"{\"linkId\":\"L1\"}"}},{"id":"example-call","type":"function","function":{"name":"open_link","arguments":"{\"linkId\":\"L2\"}"}},{"id":"example-call","type":"function","function":{"name":"open_link","arguments":"{\"linkId\":\"L3\"}"}}]
+QA last message: {"role":"tool","content":"{\"error\":\"school_document_read_failed\"}","tool_call_id":"example-call"}
+QA content: "```json\n{\n  \"answer\": \"로보틱스 캡스톤 기말 보고서 마감일은 기존_일정표.pdf에 2026-12-14 18:00 KST로 명시되어 있고, 변경_일정표.pdf는 실험 장비 점검 일정으로 인해 이를 2026-12-21 23:59 KST로 변경했다고 밝히며 '변경 전 기존 마감: 2026-12-14'과 동일 기준임을 확인해 준다. 따라서 1주 연장된 '변경(changed)' 상태이며 제출 위치는 LMS 기말 보고서 과제함이다. 단, 변경_일정표.pdf가 추가 일정을 '보충_일정.pdf'에서 확인하라고 지시했으나 이 파일은 school_document_read_failed로 열리지 않아 보충 일정을 포함한 최종 확정 일정인지, 추가 연장·조건이 있는지 판단할 수 없다(해당 결론은 유보). 조건(실험실 안전 수칙, 제출 위치)은 두 문서에서 모순이 발견되지 않았다.\",\n  \"deadline_status\": \"changed\",\n  \"evidence\": [\n    {\n      \"excerpt\": \"D1-2\",\n      \"quote\": \"기존 기말 보고서 마감: 2026 년 12 월 14 일 18:00 KST\",\n      \"deadline\": \"previous\"\n    },\n    {\n      \"excerpt\": \"D1-2\",\n      \"quote\": \"제출 위치: LMS 기말 보고서 과제함\"\n    },\n    {\n      \"excerpt\": \"D2-1\",\n      \"quote\": \"변경 후 최종 마감: 2026 년 12 월 21 일 23:59 KST\",\n      \"deadline\": \"new\"\n    },\n    {\n      \"excerpt\": \"D2-1\",\n      \"quote\": \"추가 보충 일정은 별도 첨부된 보충_일정.pdf 를 확인하세요.\"\n    }\n  ]\n}\n```\n\n읽지 못한 파일: **보충_일정.pdf** (L3, 오류 `school_document_read_failed`) — 이 문서에 의존하는 결론(보충 일정 포함 최종 마감·추가 조건)은 제시하지 않았습니다." calls: null
+QA last message: {"role":"user","content":"Open two different documents. Return the requested JSON; copy exact short quotes and their printed excerpt IDs from each. Set \"deadline_status\". For \"changed\" or \"conflict\" mark one quote \"deadline\":\"previous\" and a different quote \"deadline\":\"new\"; for \"other\" omit \"deadline\"."}
+QA content: "두 문서를 다시 열어 인용문을 확정하겠습니다." calls: [{"id":"example-call","type":"function","function":{"name":"open_link","arguments":"{\"linkId\":\"L1\"}"}},{"id":"example-call","type":"function","function":{"name":"open_link","arguments":"{\"linkId\":\"L2\"}"}}]
+QA last message: {"role":"tool","content":"{\"error\":\"crawl_page_already_attempted\"}","tool_call_id":"example-call"}
+QA content: "```json\n{\n  \"answer\": \"열 수 있는 두 문서만 확인했다. 기존_일정표.pdf[D1-2]는 로보틱스 캡스톤 기말 보고서 마감으로 2026-12-14 18:00 KST, 제출 위치는 LMS 기말 보고서 과제함을 규정한다. 변경_일정표.pdf[D2-1]는 실험 장비 점검 일정으로 인해 마감이 변경되었고, '변경 전 기존 마감: 2026-12-14 18:00 KST'를 명시한 뒤 '변경 후 최종 마감: 2026-12-21 23:59 KST'라고 안내한다. 변경 전 날짜가 기존 문서와 일치하므로旧的 공지가 대체된 'changed' 상태(1주 연장)로 판단된다. 다만 변경_일정표가 지정한 보충_일정.pdf(L3)는 school_document_read_failed로 열리지 않아, 보충 일정이 최종 마감(2026-12-21 23:59)을 다시 바꾸는지 여부는 확인 불가이며 이 부분은 유보한다. 두 문서 간 조건(제출 위치, 실험실 안전 수칙)의 직접적 충돌은 관찰되지 않았다.\",\n  \"deadline_status\": \"changed\",\n  \"evidence\": [\n    {\n      \"excerpt\": \"D1-2\",\n      \"quote\": \"기존 기말 보고서 마감: 2026 년 12 월 14 일 18:00 KST\",\n      \"deadline\": \"previous\"\n    },\n    {\n      \"excerpt\": \"D1-2\",\n      \"quote\": \"제출 위치: LMS 기말 보고서 과제함\"\n    },\n    {\n      \"excerpt\": \"D2-1\",\n      \"quote\": \"변경 전 기존 마감: 2026 년 12 월 14 일 18:00 KST\",\n      \"deadline\": \"new\"\n    },\n    {\n      \"excerpt\": \"D2-1\",\n      \"quote\": \"추가 보충 일정은 별도 첨부된 보충_일정.pdf 를 확인하세요.\"\n    }\n  ]\n}\n```\n\n참고: 재호출 시 L1·L2 모두 `crawl_page_already_attempted`로 새 페이지를 열 수 없어, 위 인용은 이미 관찰된 페이지 텍스트 기반이다. 세 번째 문서 보충_일정.pdf(L3)는 열리지 않아 관련 결론은 제시하지 않았다." calls: null
+=== [QA2: runSchoolScheduleComparison] ===
+readDocumentCalls=[pdf:course-robotics-2026:902, pdf:course-robotics-2026:903, pdf:course-robotics-2026:904]
+result=Failure(code=SOURCE_UNAVAILABLE, retryable=false, detail=school_compare_no_evidence)
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

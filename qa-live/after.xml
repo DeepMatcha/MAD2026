@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest" tests="2" skipped="0" failures="1" errors="0" timestamp="2026-12-05T18:52:58.464Z" hostname="test-host" time="80.88">
+  <properties/>
+  <testcase name="runSchoolScheduleComparisonReportsOldNewDeadlinesAndThirdFileReadFailure" classname="org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest" time="53.518">
+    <failure message="java.lang.AssertionError: Expected ApiResult.Success, got Failure(code=SOURCE_UNAVAILABLE, retryable=false, detail=school_compare_no_evidence)" type="java.lang.AssertionError">java.lang.AssertionError: Expected ApiResult.Success, got Failure(code=SOURCE_UNAVAILABLE, retryable=false, detail=school_compare_no_evidence)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest$runSchoolScheduleComparisonReportsOldNewDeadlinesAndThirdFileReadFailure$1.invokeSuspend(PdfHarnessLiveQaTest.kt:206)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source)
+	at org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest.runSchoolScheduleComparisonReportsOldNewDeadlinesAndThirdFileReadFailure(PdfHarnessLiveQaTest.kt:160)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.runTestClass(JUnitTestClassExecutor.java:122)
+	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.execute(JUnitTestClassExecutor.java:68)
+	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.execute(JUnitTestClassExecutor.java:43)
+	at org.gradle.api.internal.tasks.testing.junit.AbstractJUnitTestClassProcessor.processTestClass(AbstractJUnitTestClassProcessor.java:61)
+	at org.gradle.api.internal.tasks.testing.SuiteTestClassProcessor.processTestClass(SuiteTestClassProcessor.java:54)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:36)
+	at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:24)
+	at org.gradle.internal.dispatch.ContextClassLoaderDispatch.dispatch(ContextClassLoaderDispatch.java:33)
+	at org.gradle.internal.dispatch.ProxyDispatchAdapter$DispatchingInvocationHandler.invoke(ProxyDispatchAdapter.java:92)
+	at jdk.proxy1/jdk.proxy1.$Proxy4.processTestClass(Unknown Source)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker$2.run(TestWorker.java:177)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.executeAndMaintainThreadName(TestWorker.java:126)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.execute(TestWorker.java:103)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.execute(TestWorker.java:63)
+	at org.gradle.process.internal.worker.child.ActionExecutionWorker.execute(ActionExecutionWorker.java:56)
+	at org.gradle.process.internal.worker.child.SystemApplicationClassLoaderWorker.call(SystemApplicationClassLoaderWorker.java:122)
+	at org.gradle.process.internal.worker.child.SystemApplicationClassLoaderWorker.call(SystemApplicationClassLoaderWorker.java:72)
+	at worker.org.gradle.process.internal.worker.GradleWorkerMain.run(GradleWorkerMain.java:69)
+	at worker.org.gradle.process.internal.worker.GradleWorkerMain.main(GradleWorkerMain.java:74)
+</failure>
+  </testcase>
+  <testcase name="runSchoolResearchOpensLinkedPdfAttachmentAndExtractsPage2Details" classname="org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest" time="27.362"/>
+  <system-out><![CDATA[=== [QA2: runSchoolScheduleComparison] ===
+readDocumentCalls=[pdf:course-robotics-2026:902, pdf:course-robotics-2026:903, pdf:course-robotics-2026:904]
+result=Failure(code=SOURCE_UNAVAILABLE, retryable=false, detail=school_compare_no_evidence)
+=== [QA1: runSchoolResearch] ===
+listDocumentsCalls=[course-robotics-2026]
+readDocumentCalls=[pdf:course-robotics-2026:901]
+result=Success(data=SchoolResearchResult(answer=**과목: 로보틱스 캡스톤 — 공지 「기말 프로젝트 진행 공지」 및 첨부 「안내.pdf」**
+
+공지 본문에는 핵심 내용이 첨부 PDF에 정리되어 있다고만 적혀 있어, 첨부 PDF를 열어 확인했습니다.
+
+**첨부 자료 「안내.pdf」 (2쪽, 「기말 프로젝트 세부 지침」) 기준**
+
+- **최종 마감일**: 2026년 12월 18일 23:59 KST
+- **제출 형식**:
+  - PDF 보고서 — 파일명 형식 `학번_팀명_기말보고서.pdf`
+  - 소스 코드 ZIP 압축파일 1개
+- **필수 할 일**:
+  1. 실험 로그 CSV와 재현 스크립트를 ZIP에 포함
+  2. 발표 슬라이드 10쪽 이내 초안을 팀장과 사전 검토
+  3. LMS 과제 제출란에 최종 파일 업로드 후 제출 확인 캡처 보관
+
+**참고 (같은 PDF 1쪽 「로보틱스 캡스톤 기말 프로젝트 안내」)**: 팀은 3인 1조로 구성, 주간 회의록은 팀 내부 저장소에自由 기록, 실습 장비 대여는 공학관 302호 조교실에서 평일 13:00~17:00 가능.
+
+※ 목록의 「일반 학사 행정 안내 04~26」은 기말 프로젝트 내용과 직접 관련이 없어 열람하지 않았습니다., sources=[로보틱스 캡스톤 · 공지 · 기말 프로젝트 진행 공지, 로보틱스 캡스톤 · 첨부 PDF · 안내.pdf]))
+sources=[로보틱스 캡스톤 · 공지 · 기말 프로젝트 진행 공지, 로보틱스 캡스톤 · 첨부 PDF · 안내.pdf]
+answer=**과목: 로보틱스 캡스톤 — 공지 「기말 프로젝트 진행 공지」 및 첨부 「안내.pdf」**
+
+공지 본문에는 핵심 내용이 첨부 PDF에 정리되어 있다고만 적혀 있어, 첨부 PDF를 열어 확인했습니다.
+
+**첨부 자료 「안내.pdf」 (2쪽, 「기말 프로젝트 세부 지침」) 기준**
+
+- **최종 마감일**: 2026년 12월 18일 23:59 KST
+- **제출 형식**:
+  - PDF 보고서 — 파일명 형식 `학번_팀명_기말보고서.pdf`
+  - 소스 코드 ZIP 압축파일 1개
+- **필수 할 일**:
+  1. 실험 로그 CSV와 재현 스크립트를 ZIP에 포함
+  2. 발표 슬라이드 10쪽 이내 초안을 팀장과 사전 검토
+  3. LMS 과제 제출란에 최종 파일 업로드 후 제출 확인 캡처 보관
+
+**참고 (같은 PDF 1쪽 「로보틱스 캡스톤 기말 프로젝트 안내」)**: 팀은 3인 1조로 구성, 주간 회의록은 팀 내부 저장소에自由 기록, 실습 장비 대여는 공학관 302호 조교실에서 평일 13:00~17:00 가능.
+
+※ 목록의 「일반 학사 행정 안내 04~26」은 기말 프로젝트 내용과 직접 관련이 없어 열람하지 않았습니다.
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

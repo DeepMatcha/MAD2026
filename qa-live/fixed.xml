@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-05T18:58:41.782Z" hostname="test-host" time="36.988">
+  <properties/>
+  <testcase name="runSchoolScheduleComparisonReportsOldNewDeadlinesAndThirdFileReadFailure" classname="org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest" time="18.49"/>
+  <testcase name="runSchoolResearchOpensLinkedPdfAttachmentAndExtractsPage2Details" classname="org.deepmatcha.mad.backend.ai.PdfHarnessLiveQaTest" time="18.498"/>
+  <system-out><![CDATA[=== [QA2: runSchoolScheduleComparison] ===
+readDocumentCalls=[pdf:course-robotics-2026:902, pdf:course-robotics-2026:903, pdf:course-robotics-2026:904]
+result=Success(data=SchoolResearchResult(answer=기존_일정표.pdf와 변경_일정표.pdf를 열어 확인했습니다. 기존 기말 보고서 마감은 2026년 12월 14일 18:00 KST(제출 위치: LMS 기말 보고서 과제함)였고, 변경_일정표.pdf는 실험 장비 점검 일정으로 인하여 같은 마감일을 2026년 12월 21일 23:59 KST로 변경했다고 명시하며, 변경 전 기존 마감도 12월 14일 18:00 KST라고 동일하게 기록해 두 문서가 서로 모순되지 않습니다. 다만 변경_일정표.pdf가 지시하는 추가 보충 일정 문서는 보충_일정.pdf를 열 때 읽기 오류(school_document_read_failed)가 발생해 내용을 확인하지 못했습니다. 따라서 보충_일정.pdf에 별도의 추가 마감일·조건·변경 사항이 있는지, 기존 공지가 대체되었는지는 이 자료만으로는 확정할 수 없습니다. 참고 기준일은 2026-12-06(Asia/Seoul)이며, 현재 유효 마감은 2026년 12월 21일 23:59 KST로 보입니다.
+
+※ 열려고 했지만 읽지 못한 자료: 로보틱스 캡스톤 · PDF · 보충_일정.pdf
+이 자료의 내용은 위 비교에 반영되지 않았습니다. 이 자료에 따라 달라질 수 있는 결론은 확정하지 않고 유보합니다., sources=[로보틱스 캡스톤 · PDF · 기존_일정표.pdf · 2쪽 · 기존 기한 — “기존 기말 보고서 마감: 2026 년 12 월 14 일 18:00 KST”, 로보틱스 캡스톤 · PDF · 변경_일정표.pdf · 1쪽 · 변경·상충 기한 — “변경 후 최종 마감: 2026 년 12 월 21 일 23:59 KST”, 로보틱스 캡스톤 · PDF · 변경_일정표.pdf · 1쪽 — “추가 보충 일정은 별도 첨부된 보충_일정.pdf 를 확인하세요.”, 로보틱스 캡스톤 · PDF · 변경_일정표.pdf · 1쪽 — “실험 장비 점검 일정으로 인해 기말 보고서 마감이 변경되었습니다.”]))
+sources=[로보틱스 캡스톤 · PDF · 기존_일정표.pdf · 2쪽 · 기존 기한 — “기존 기말 보고서 마감: 2026 년 12 월 14 일 18:00 KST”, 로보틱스 캡스톤 · PDF · 변경_일정표.pdf · 1쪽 · 변경·상충 기한 — “변경 후 최종 마감: 2026 년 12 월 21 일 23:59 KST”, 로보틱스 캡스톤 · PDF · 변경_일정표.pdf · 1쪽 — “추가 보충 일정은 별도 첨부된 보충_일정.pdf 를 확인하세요.”, 로보틱스 캡스톤 · PDF · 변경_일정표.pdf · 1쪽 — “실험 장비 점검 일정으로 인해 기말 보고서 마감이 변경되었습니다.”]
+answer=기존_일정표.pdf와 변경_일정표.pdf를 열어 확인했습니다. 기존 기말 보고서 마감은 2026년 12월 14일 18:00 KST(제출 위치: LMS 기말 보고서 과제함)였고, 변경_일정표.pdf는 실험 장비 점검 일정으로 인하여 같은 마감일을 2026년 12월 21일 23:59 KST로 변경했다고 명시하며, 변경 전 기존 마감도 12월 14일 18:00 KST라고 동일하게 기록해 두 문서가 서로 모순되지 않습니다. 다만 변경_일정표.pdf가 지시하는 추가 보충 일정 문서는 보충_일정.pdf를 열 때 읽기 오류(school_document_read_failed)가 발생해 내용을 확인하지 못했습니다. 따라서 보충_일정.pdf에 별도의 추가 마감일·조건·변경 사항이 있는지, 기존 공지가 대체되었는지는 이 자료만으로는 확정할 수 없습니다. 참고 기준일은 2026-12-06(Asia/Seoul)이며, 현재 유효 마감은 2026년 12월 21일 23:59 KST로 보입니다.
+
+※ 열려고 했지만 읽지 못한 자료: 로보틱스 캡스톤 · PDF · 보충_일정.pdf
+이 자료의 내용은 위 비교에 반영되지 않았습니다. 이 자료에 따라 달라질 수 있는 결론은 확정하지 않고 유보합니다.
+=== [QA1: runSchoolResearch] ===
+listDocumentsCalls=[course-robotics-2026]
+readDocumentCalls=[pdf:course-robotics-2026:901]
+result=Success(data=SchoolResearchResult(answer=**로보틱스 캡스톤 기말 프로젝트 안내 요약**
+
+근거 자료: 공지 「기말 프로젝트 진행 공지」와 그 첨부 PDF 「안내.pdf」(2쪽)
+
+- **최종 마감일**: 2026년 12월 18일 23:59 KST (안내.pdf 2쪽)
+- **제출 형식** (안내.pdf 2쪽)
+  - PDF 보고서 1부 — 파일명 형식 `학번_팀명_기말보고서.pdf`
+  - 소스코드 ZIP 압축파일 1개
+- **필수 할 일** (안내.pdf 2쪽)
+  1. 실험 로그 CSV와 재현 스크립트를 ZIP에 포함
+  2. 발표 슬라이드 10쪽 이내 초안을 팀장과 사전 검토
+  3. LMS 과제 제출란에 최종 파일 업로드 후, 제출 확인 캡처를 보관
+
+참고 사항(안내.pdf 1쪽): 팀은 3인 1조 구성, 주간 회의록은 팀 내부 저장소에 자유 기록, 실습 장비 대여는 공학관 302호 조교실에서 평일 13:00~17:00 가능합니다.
+
+오늘(2026-12-06) 기준으로 마감까지 약 12일 남았습니다., sources=[로보틱스 캡스톤 · 공지 · 기말 프로젝트 진행 공지, 로보틱스 캡스톤 · 첨부 PDF · 안내.pdf]))
+sources=[로보틱스 캡스톤 · 공지 · 기말 프로젝트 진행 공지, 로보틱스 캡스톤 · 첨부 PDF · 안내.pdf]
+answer=**로보틱스 캡스톤 기말 프로젝트 안내 요약**
+
+근거 자료: 공지 「기말 프로젝트 진행 공지」와 그 첨부 PDF 「안내.pdf」(2쪽)
+
+- **최종 마감일**: 2026년 12월 18일 23:59 KST (안내.pdf 2쪽)
+- **제출 형식** (안내.pdf 2쪽)
+  - PDF 보고서 1부 — 파일명 형식 `학번_팀명_기말보고서.pdf`
+  - 소스코드 ZIP 압축파일 1개
+- **필수 할 일** (안내.pdf 2쪽)
+  1. 실험 로그 CSV와 재현 스크립트를 ZIP에 포함
+  2. 발표 슬라이드 10쪽 이내 초안을 팀장과 사전 검토
+  3. LMS 과제 제출란에 최종 파일 업로드 후, 제출 확인 캡처를 보관
+
+참고 사항(안내.pdf 1쪽): 팀은 3인 1조 구성, 주간 회의록은 팀 내부 저장소에 자유 기록, 실습 장비 대여는 공학관 302호 조교실에서 평일 13:00~17:00 가능합니다.
+
+오늘(2026-12-06) 기준으로 마감까지 약 12일 남았습니다.
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -87,10 +87,39 @@ class SchoolScheduleComparisonTest {
                 if (++attempts == 1) calls("L1", "L2")
                 else answer("Conflicting evidence", "D1-1" to original, incorrect)
             }
+
             val result = runSchoolScheduleComparison(model, config, "Check", null, docs) as ApiResult.Failure
             assertEquals("school_compare_no_evidence", result.detail)
             assertEquals(3, attempts)
         }
+    }
+
+    @Test fun trailingReadFailureNoteRequiresJsonOnlyCorrectionWithoutReopeningSources() = runBlocking {
+        val docs = listOf(pdf("Original", original), pdf("Update", revised), ComparisonPdf("Locked") {
+            ApiResult.Failure(ApiErrorCode.FORBIDDEN, false)
+        })
+        val citations = listOf(cite("D1-1", original, "previous"), cite("D2-1", revised, "new"))
+        var attempts = 0
+        val model = PersonalServerClient { _, _, body ->
+            when (++attempts) {
+                1 -> calls("L1", "L2", "L3")
+                2 -> reply("stop", JsonObject().apply {
+                    addProperty("content", "```json\n" +
+                        """{"answer":"변경되었습니다.","deadline_status":"changed","evidence":$citations}""" +
+                        "\n```\n읽지 못한 자료: Locked")
+                })
+                else -> {
+                    val correction = userMessages(requireNotNull(body)).last()
+                    assertTrue(correction.contains("do not reopen"))
+                    assertTrue(correction.contains("trailing notes"))
+                    answer("변경되었습니다.", citations, "changed")
+                }
+            }
+        }
+        val result = runSchoolScheduleComparison(model, config, "일정 비교", null, docs) as ApiResult.Success
+        assertEquals(3, attempts)
+        assertEquals(2, result.data.sources.size)
+        assertTrue(result.data.answer.contains("읽지 못한 자료: 선택한 PDF · Locked"))
     }
 
     @Test fun duplicateOrMissingDocumentsNeverTriggerInferenceAndFailedReadsCannotSupplyEvidence() = runBlocking {

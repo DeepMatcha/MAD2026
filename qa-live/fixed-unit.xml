@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.deepmatcha.mad.backend.ai.SchoolScheduleComparisonTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-05T18:59:48.534Z" hostname="test-host" time="0.115">
+  <properties/>
+  <testcase name="duplicateOrMissingDocumentsNeverTriggerInferenceAndFailedReadsCannotSupplyEvidence" classname="org.deepmatcha.mad.backend.ai.SchoolScheduleComparisonTest" time="0.065"/>
+  <testcase name="aRequiredDeadlineStatusTiesChangesAndConflictsToDistinctPreviousAndNewQuotes" classname="org.deepmatcha.mad.backend.ai.SchoolScheduleComparisonTest" time="0.021"/>
+  <testcase name="agentChoosesLinkedAndLocalDocumentsAndReturnsVerifiedQuotesWithPageNumbers" classname="org.deepmatcha.mad.backend.ai.SchoolScheduleComparisonTest" time="0.021"/>
+  <testcase name="trailingReadFailureNoteRequiresJsonOnlyCorrectionWithoutReopeningSources" classname="org.deepmatcha.mad.backend.ai.SchoolScheduleComparisonTest" time="0.003"/>
+  <testcase name="twoCitationsFromOneDocumentOrAFabricatedQuoteDoNotCount" classname="org.deepmatcha.mad.backend.ai.SchoolScheduleComparisonTest" time="0.002"/>
+  <testcase name="aFailedReadIsDisclosedWithItsCleanLabelWhenTwoOtherDocumentsSupportTheAnswer" classname="org.deepmatcha.mad.backend.ai.SchoolScheduleComparisonTest" time="0.002"/>
+  <testcase name="invitingACorrectionCanRecoverWhenTheModelInitiallySkipsReading" classname="org.deepmatcha.mad.backend.ai.SchoolScheduleComparisonTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
