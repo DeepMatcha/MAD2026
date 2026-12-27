@@ -1,0 +1,66 @@
+PDF qa-live/hw3_guide.pdf bytes=63741 pages=3 (pdftotext -layout, JVM host; Android PDFBox NOT executed)
+--- PDF page 1 ---
+기계학습개론 (CS4210) 과제 3 안내문
+담당: 합성 QA 교수 (가상 과목, 실제 자료 아님)
+
+1. 과제 개요
+과제 3 은 합성곱 신경망(CNN)을 직접 구현하여 CIFAR-10 이미지 분류 실험을 수행하는 개인
+과제이다.
+기본 모델은 강의 9 주차 슬라이드의 3 층 CNN 구조를 따른다.
+학습률, 배치 크기, 정규화 방법을 바꾸어 가며 최소 세 가지 실험을 수행한다.
+실험마다 학습 곡선과 테스트 정확도를 표로 정리한다.
+GPU 사용은 필수가 아니며, CPU 환경에서도 에폭 수를 줄여 수행할 수 있다.
+외부 사전학습 가중치는 사용할 수 없다.
+--- PDF page 2 ---
+2. 제출 사항
+제출 마감: 2026 년 12 월 11 일(금) 23:59
+제출 방식: LMS 과제함에 report.pdf(5 쪽 이내)와 code.zip 두 파일을 업로드한다.
+이메일 제출은 인정하지 않는다.
+보고서에는 실험 설정, 결과 표, 실패 사례 분석을 반드시 포함한다.
+code.zip 에는 실행 방법을 적은 README 파일을 포함한다.
+--- PDF page 3 ---
+3. 채점 기준
+구현 정확성 40 점, 실험 분석 40 점, 보고서 완성도 20 점으로 총 100 점이다.
+지각 제출은 하루마다 10 점씩 감점하며, 3 일이 지나면 0 점 처리한다.
+표절이 확인되면 해당 과제는 0 점이며 학과 규정에 따라 처리한다.
+--- synthetic notice ---
+[정정] 과제 3 제출 마감 변경 안내
+게시일: 2026년 12월 4일
+적용 대상: 기계학습개론(CS4210) 01분반과 02분반 수강생 전원
+과제 3 안내문 PDF에 적힌 기존 제출 마감은 더 이상 적용하지 않습니다.
+새 제출 마감: 2026년 12월 15일(화) 18:00
+변경 사유: 12월 9일부터 10일까지 GPU 서버 점검이 예정되어 있습니다.
+제출 방식과 제출물 구성은 변경하지 않으며 과제 3 안내문 PDF의 내용을 그대로 따릅니다.
+지각 감점은 새 마감을 기준으로 적용합니다.
+question: 기계학습개론 과제 3 제출 마감이 바뀌었나요? 이전 마감과 현재 유효한 마감, 적용 대상, 그리고 제출 방식과 제출물이 그대로인지 비교해 주세요.
+=== HTTP #1 POST https://model.example.invalid/v1/chat/completions 2539ms
+request model="test-model" messages=2
+last message: {"role":"user","content":"Goal: Compare schedules in Korean as of 2026-12-06 (Asia/Seoul). Choose and open at least two different documents using open_link.\nCompare dates, deadlines, conditions, changes and conflicts. A newer date alone does not establish that an old notice was replaced.\nIf the sources do not settle an issue, say so. Only material you read is evidence. The index contains titles only.\nIn your final reply provide a single JSON object with \"answer\" (short Korean comparison) and \"evidence\" (an array).\nFor each distinct source include {\"excerpt\":\"the observed excerpt ID\",\"quote\":\"an exact short quote copied from that excerpt\"}.\nUse quotes of 4–240 characters. Link IDs are for opening documents; excerpt IDs are printed with the actual text.\nQuestion:\n기계학습개론 과제 3 제출 마감이 바뀌었나요? 이전 마감과 현재 유효한 마감, 적용 대상, 그리고 제출 방식과 제출물이 그대로인지 비교해 주세요.\nStarting page observation:\n{\"page\":1,\"path\":\"/comparison\",\"text\":\"일정 비교 자료 목록\",\"links\":[{\"linkId\":\"L1\",\"label\":\"선택한 PDF · 과제3_안내문.pdf\",\"path\":\"/comparison/documents/1\"},{\"linkId\":\"L2\",\"label\":\"기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내\",\"path\":\"/comparison/documents/2\"},{\"linkId\":\"L3\",\"label\":\"기계학습개론 · 공지 · 기말 프로젝트 팀 구성 안내\",\"path\":\"/comparison/documents/3\"}]}"}
+response: 200 {"id": "example-response", "object": "chat.completion", "created": 1796490354, "model": "test-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": null, "reasoning_content": "Let me open the relevant links. I need at least two documents. L1 (PDF 과제3 안내문) and L2 (정정 공지). Let me open both in parallel.", "tool_calls": [{"id": "example-call", "type": "function", "function": {"name": "open_link", "arguments": "{\"linkId\":\"L1\"}"}}, {"id": "example-call", "type": "function", "function": {"name": "open_link", "arguments": "{\"linkId\":\"L2\"}"}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 581, "completion_tokens": 94, "total_tokens": 675, "prompt_tokens_details": {"cached_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 39}}, "timings": {"cache_n": 0, "prompt_n": 581, "prompt_ms": 1192.7, "prompt_per_token_ms": 2.053, "prompt_per_second": 487.1, "predicted_n": 94, "predicted_ms": 1333.3, "predicted_per_token_ms": 14.184, "predicted_per_second": 70.5, "draft_n": 54, "draft_n_accepted": 48}}
+=== HTTP #2 POST https://model.example.invalid/v1/chat/completions 12599ms
+request model="test-model" messages=5
+last message: {"role":"tool","content":"{\"page\":3,\"path\":\"/comparison/documents/2\",\"text\":\"기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내\\n[D2-1]\\n[정정] 과제 3 제출 마감 변경 안내\\n게시일: 2026년 12월 4일\\n적용 대상: 기계학습개론(CS4210) 01분반과 02분반 수강생 전원\\n과제 3 안내문 PDF에 적힌 기존 제출 마감은 더 이상 적용하지 않습니다.\\n새 제출 마감: 2026년 12월 15일(화) 18:00\\n변경 사유: 12월 9일부터 10일까지 GPU 서버 점검이 예정되어 있습니다.\\n제출 방식과 제출물 구성은 변경하지 않으며 과제 3 안내문 PDF의 내용을 그대로 따릅니다.\\n지각 감점은 새 마감을 기준으로 적용합니다.\\n\",\"links\":[]}","tool_call_id":"example-call"}
+response: 200 {"id": "example-response", "object": "chat.completion", "created": 1796490356, "model": "test-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "```json\n{\n  \"answer\": \"기계학습개론(CS4210) 과제 3의 제출 마감은 바뀝니다. 기존 안내문 PDF에는 '2026년 12월 11일(금) 23:59' 마감이 적혀 있었으나, 2026년 12월 4일 게시된 [정정] 공지가 '과제 3 안내문 PDF에 적힌 기존 제출 마감은 더 이상 적용하지 않습니다'라고 명시적으로 대체하므로 최신 날짜만으로 추정할 필요가 없이 교체 관계가 확인됩니다. 현재 유효 마감: 2026년 12월 15일(화) 18:00(변경 사유: 12/9~10 GPU 서버 점검). 적용 대상: CS4210 01분반과 02분반 수강생 전원(안내문 PDF에는 대상 표기가 없어 분반별 차이는 공지 기준으로만 판단 가능). 제출 방식·제출물은 그대로: LMS 과제함에 report.pdf(5쪽 이내)와 code.zip(README 포함) 2개 업로드, 이메일 제출 불인정, 외부 사전학습 가중치 불가 등 안내문 내용 준용. 변경된 것은 마감과 (마감 기준) 지각 감점 적용 기준뿐이며, 채점 기준(40/40/20)·지각 감점 폭(하루 10점, 3일 초과 0점)은 공지에서 수정되지 않았습니다. 다만 두 문서 모두 03분반 등 01·02분반 외 수강생의 마감은 명시하지 않으므로 이 부분은 두 자료로도 확정할 수 없습니다. 기말 프로젝트 팀 구성 안내는 별도 문서이며 과제 3 마감과는 무관해 비교 근거로 쓰지 않았습니다.\",\n  \"evidence\": [\n    {\n      \"excerpt\": \"D1-2\",\n      \"quote\": \"제출 마감: 2026 년 12 월 11 일(금) 23:59\"\n    },\n    {\n      \"excerpt\": \"D1-2\",\n      \"quote\": \"제출 방식: LMS 과제함에 report.pdf(5 쪽 이내)와 code.zip 두 파일을 업로드한다.\"\n    },\n    {\n      \"excerpt\": \"D1-1\",\n      \"quote\": \"외부 사전학습 가중치는 사용할 수 없다.\"\n    },\n    {\n      \"excerpt\": \"D1-3\",\n      \"quote\": \"지각 제출은 하루마다 10 점씩 감점하며, 3 일이 지나면 0 점 처리한다.\"\n    },\n    {\n      \"excerpt\": \"D2-1\",\n      \"quote\": \"과제 3 안내문 PDF에 적힌 기존 제출 마감은 더 이상 적용하지 않습니다.\"\n    },\n    {\n      \"excerpt\": \"D2-1\",\n      \"quote\": \"새 제출 마감: 2026년 12월 15일(화) 18:00\"\n    },\n    {\n      \"excerpt\": \"D2-1\",\n      \"quote\": \"적용 대상: 기계학습개론(CS4210) 01분반과 02분반 수강생 전원\"\n    },\n    {\n      \"excerpt\": \"D2-1\",\n      \"quote\": \"제출 방식과 제출물 구성은 변경하지 않으며 과제 3 안내문 PDF의 내용을 그대로 따릅니다.\"\n    },\n    {\n      \"excerpt\": \"D2-1\",\n      \"quote\": \"지각 감점은 새 마감을 기준으로 적용합니다.\"\n    }\n  ]\n}\n```", "reasoning_content": "Also possibly L3 irrelevant. Answer in Korean.\n\nNote conflict: newer notice dated 2026-12-04 explicitly says old deadline no longer applies → resolved. Deadline 12/15 18:00. Scope: 01분반, 02분반 전 수강생. If a student is in another section, source doesn't say.\n\nExcerpts IDs: D1-2, D2-1."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1292, "completion_tokens": 915, "total_tokens": 2207, "prompt_tokens_details": {"cached_tokens": 577}, "completion_tokens_details": {"reasoning_tokens": 99}}, "timings": {"cache_n": 577, "prompt_n": 715, "prompt_ms": 1295.8, "prompt_per_token_ms": 1.812, "prompt_per_second": 551.8, "predicted_n": 915, "predicted_ms": 11294.9, "predicted_per_token_ms": 12.344, "predicted_per_second": 81.0, "draft_n": 540, "draft_n_accepted": 489}}
+=== RESULT opened=[pdf, notice-correction] httpCalls=2
+Success(data=SchoolResearchResult(answer=기계학습개론(CS4210) 과제 3의 제출 마감은 바뀝니다. 기존 안내문 PDF에는 '2026년 12월 11일(금) 23:59' 마감이 적혀 있었으나, 2026년 12월 4일 게시된 [정정] 공지가 '과제 3 안내문 PDF에 적힌 기존 제출 마감은 더 이상 적용하지 않습니다'라고 명시적으로 대체하므로 최신 날짜만으로 추정할 필요가 없이 교체 관계가 확인됩니다. 현재 유효 마감: 2026년 12월 15일(화) 18:00(변경 사유: 12/9~10 GPU 서버 점검). 적용 대상: CS4210 01분반과 02분반 수강생 전원(안내문 PDF에는 대상 표기가 없어 분반별 차이는 공지 기준으로만 판단 가능). 제출 방식·제출물은 그대로: LMS 과제함에 report.pdf(5쪽 이내)와 code.zip(README 포함) 2개 업로드, 이메일 제출 불인정, 외부 사전학습 가중치 불가 등 안내문 내용 준용. 변경된 것은 마감과 (마감 기준) 지각 감점 적용 기준뿐이며, 채점 기준(40/40/20)·지각 감점 폭(하루 10점, 3일 초과 0점)은 공지에서 수정되지 않았습니다. 다만 두 문서 모두 03분반 등 01·02분반 외 수강생의 마감은 명시하지 않으므로 이 부분은 두 자료로도 확정할 수 없습니다. 기말 프로젝트 팀 구성 안내는 별도 문서이며 과제 3 마감과는 무관해 비교 근거로 쓰지 않았습니다., sources=[선택한 PDF · 과제3_안내문.pdf · 2쪽 — “제출 마감: 2026 년 12 월 11 일(금) 23:59”, 선택한 PDF · 과제3_안내문.pdf · 2쪽 — “제출 방식: LMS 과제함에 report.pdf(5 쪽 이내)와 code.zip 두 파일을 업로드한다.”, 선택한 PDF · 과제3_안내문.pdf · 1쪽 — “외부 사전학습 가중치는 사용할 수 없다.”, 선택한 PDF · 과제3_안내문.pdf · 3쪽 — “지각 제출은 하루마다 10 점씩 감점하며, 3 일이 지나면 0 점 처리한다.”, 기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내 — “과제 3 안내문 PDF에 적힌 기존 제출 마감은 더 이상 적용하지 않습니다.”, 기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내 — “새 제출 마감: 2026년 12월 15일(화) 18:00”, 기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내 — “적용 대상: 기계학습개론(CS4210) 01분반과 02분반 수강생 전원”, 기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내 — “제출 방식과 제출물 구성은 변경하지 않으며 과제 3 안내문 PDF의 내용을 그대로 따릅니다.”, 기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내 — “지각 감점은 새 마감을 기준으로 적용합니다.”]))
+ANSWER: 기계학습개론(CS4210) 과제 3의 제출 마감은 바뀝니다. 기존 안내문 PDF에는 '2026년 12월 11일(금) 23:59' 마감이 적혀 있었으나, 2026년 12월 4일 게시된 [정정] 공지가 '과제 3 안내문 PDF에 적힌 기존 제출 마감은 더 이상 적용하지 않습니다'라고 명시적으로 대체하므로 최신 날짜만으로 추정할 필요가 없이 교체 관계가 확인됩니다. 현재 유효 마감: 2026년 12월 15일(화) 18:00(변경 사유: 12/9~10 GPU 서버 점검). 적용 대상: CS4210 01분반과 02분반 수강생 전원(안내문 PDF에는 대상 표기가 없어 분반별 차이는 공지 기준으로만 판단 가능). 제출 방식·제출물은 그대로: LMS 과제함에 report.pdf(5쪽 이내)와 code.zip(README 포함) 2개 업로드, 이메일 제출 불인정, 외부 사전학습 가중치 불가 등 안내문 내용 준용. 변경된 것은 마감과 (마감 기준) 지각 감점 적용 기준뿐이며, 채점 기준(40/40/20)·지각 감점 폭(하루 10점, 3일 초과 0점)은 공지에서 수정되지 않았습니다. 다만 두 문서 모두 03분반 등 01·02분반 외 수강생의 마감은 명시하지 않으므로 이 부분은 두 자료로도 확정할 수 없습니다. 기말 프로젝트 팀 구성 안내는 별도 문서이며 과제 3 마감과는 무관해 비교 근거로 쓰지 않았습니다.
+SOURCE: 선택한 PDF · 과제3_안내문.pdf · 2쪽 — “제출 마감: 2026 년 12 월 11 일(금) 23:59”
+SOURCE: 선택한 PDF · 과제3_안내문.pdf · 2쪽 — “제출 방식: LMS 과제함에 report.pdf(5 쪽 이내)와 code.zip 두 파일을 업로드한다.”
+SOURCE: 선택한 PDF · 과제3_안내문.pdf · 1쪽 — “외부 사전학습 가중치는 사용할 수 없다.”
+SOURCE: 선택한 PDF · 과제3_안내문.pdf · 3쪽 — “지각 제출은 하루마다 10 점씩 감점하며, 3 일이 지나면 0 점 처리한다.”
+SOURCE: 기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내 — “과제 3 안내문 PDF에 적힌 기존 제출 마감은 더 이상 적용하지 않습니다.”
+SOURCE: 기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내 — “새 제출 마감: 2026년 12월 15일(화) 18:00”
+SOURCE: 기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내 — “적용 대상: 기계학습개론(CS4210) 01분반과 02분반 수강생 전원”
+SOURCE: 기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내 — “제출 방식과 제출물 구성은 변경하지 않으며 과제 3 안내문 PDF의 내용을 그대로 따릅니다.”
+SOURCE: 기계학습개론 · 공지 · [정정] 과제 3 제출 마감 변경 안내 — “지각 감점은 새 마감을 기준으로 적용합니다.”
+VERIFIED pdf page=2 quote=제출 마감: 2026 년 12 월 11 일(금) 23:59
+VERIFIED pdf page=2 quote=제출 방식: LMS 과제함에 report.pdf(5 쪽 이내)와 code.zip 두 파일을 업로드한다.
+VERIFIED pdf page=1 quote=외부 사전학습 가중치는 사용할 수 없다.
+VERIFIED pdf page=3 quote=지각 제출은 하루마다 10 점씩 감점하며, 3 일이 지나면 0 점 처리한다.
+VERIFIED notice quote=과제 3 안내문 PDF에 적힌 기존 제출 마감은 더 이상 적용하지 않습니다.
+VERIFIED notice quote=새 제출 마감: 2026년 12월 15일(화) 18:00
+VERIFIED notice quote=적용 대상: 기계학습개론(CS4210) 01분반과 02분반 수강생 전원
+VERIFIED notice quote=제출 방식과 제출물 구성은 변경하지 않으며 과제 3 안내문 PDF의 내용을 그대로 따릅니다.
+VERIFIED notice quote=지각 감점은 새 마감을 기준으로 적용합니다.
+quote coverage: pdfOldDeadline=true pdfSubmission=true noticeNewDeadline=true noticeTarget=true noticeUnchanged=true
+ALL ASSERTIONS PASSED

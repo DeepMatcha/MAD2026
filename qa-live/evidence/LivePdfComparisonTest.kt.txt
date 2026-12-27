@@ -1,0 +1,140 @@
+package org.deepmatcha.mad.backend.ai
+
+import com.google.gson.JsonParser
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.deepmatcha.mad.contract.*
+import org.deepmatcha.mad.demo.DemoMadDependencies
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Temporary live QA: explicit deadline change (PDF old deadline vs correction notice). Not for commit. */
+class LivePdfComparisonTest {
+    private val pdfFile = File("../qa-live/hw3_guide.pdf")
+    private val log = File("build/qa-live-evidence.txt")
+    private val course = Course("course-ml", "기계학습개론", SourceRef(Provider.SCHOOL, "record", null, null),
+        true, SyncStatus(SyncState.IDLE, null, null, null))
+    private val correction = SchoolDocumentRef("notice-correction", course.id, "[정정] 과제 3 제출 마감 변경 안내", ResourceKind.NOTICE)
+    private val distractor = SchoolDocumentRef("notice-team", course.id, "기말 프로젝트 팀 구성 안내", ResourceKind.NOTICE)
+    private val correctionText = """
+        [정정] 과제 3 제출 마감 변경 안내
+        게시일: 2026년 12월 4일
+        적용 대상: 기계학습개론(CS4210) 01분반과 02분반 수강생 전원
+        과제 3 안내문 PDF에 적힌 기존 제출 마감은 더 이상 적용하지 않습니다.
+        새 제출 마감: 2026년 12월 15일(화) 18:00
+        변경 사유: 12월 9일부터 10일까지 GPU 서버 점검이 예정되어 있습니다.
+        제출 방식과 제출물 구성은 변경하지 않으며 과제 3 안내문 PDF의 내용을 그대로 따릅니다.
+        지각 감점은 새 마감을 기준으로 적용합니다.
+    """.trimIndent()
+    private val distractorText = "기말 프로젝트 팀은 3인 이하로 구성하며 팀 명단은 12월 8일(화)까지 조교에게 알려 주세요."
+
+    private fun run(vararg cmd: String): String {
+        val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+        val out = p.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertTrue(p.waitFor(30, TimeUnit.SECONDS) && p.exitValue() == 0)
+        return out
+    }
+
+    private fun compact(s: String) = s.replace(Regex("""\s+"""), "")
+    private fun note(s: String) { println(s); log.appendText(s + "\n") }
+
+    @Test fun explicitDeadlineChangeIsSeparatedFromUnchangedSubmissionRules() = runBlocking {
+        log.parentFile.mkdirs(); log.writeText("")
+        assertTrue(pdfFile.isFile)
+        val pageCount = Regex("""Pages:\s+(\d+)""").find(run("pdfinfo", pdfFile.path))!!.groupValues[1].toInt()
+        val sections = (1..pageCount).map { DocumentSection(it, run("pdftotext", "-layout", "-f", "$it", "-l", "$it", pdfFile.path, "-")) }
+        note("PDF ${pdfFile.canonicalPath} bytes=${pdfFile.length()} pages=$pageCount (pdftotext -layout, JVM host; Android PDFBox NOT executed)")
+        sections.forEach { note("--- PDF page ${it.page} ---\n" + it.text.trim()) }
+        assertTrue(pageCount >= 2)
+        assertTrue(compact(sections[1].text).contains("제출마감:2026년12월11일(금)23:59"))
+        assertFalse(compact(sections[0].text + sections[2].text).contains("12월11일"))
+        note("--- synthetic notice ---\n$correctionText")
+
+        val opened = mutableListOf<String>()
+        val catalog = object : SchoolRepository by DemoMadDependencies.create().school {
+            override fun observeCourses() = flowOf(listOf(course))
+            override suspend fun listDocuments(courseId: String) = ApiResult.Success(listOf(correction, distractor))
+            override suspend fun readDocument(id: String): ApiResult<List<DocumentSection>> {
+                opened += id
+                return ApiResult.Success(listOf(DocumentSection(null, if (id == correction.id) correctionText else distractorText)))
+            }
+        }
+        val pdf = ComparisonPdf("과제3_안내문.pdf") { opened += "pdf"; ApiResult.Success(sections) }
+
+        // Production HTTP transport, wrapped only to record the raw exchange.
+        val real = PersonalServerClient::class.java.getDeclaredField("transport").apply { isAccessible = true }
+            .get(PersonalServerClient()) as PersonalServerTransport
+        var calls = 0
+        val client = PersonalServerClient { uri, credential, body ->
+            val started = System.currentTimeMillis()
+            real.execute(uri, credential, body).also { reply ->
+                calls++
+                note("=== HTTP #$calls ${if (body == null) "GET" else "POST"} $uri ${System.currentTimeMillis() - started}ms")
+                if (body != null) {
+                    val request = JsonParser.parseString(body).asJsonObject
+                    note("request model=${request["model"]} messages=${request.getAsJsonArray("messages").size()}")
+                    note("last message: " + request.getAsJsonArray("messages").last().toString().take(4000))
+                }
+                note("response: " + ((reply as? ApiResult.Success)?.data?.let { "${it.status} ${it.body.take(6000)}" } ?: reply.toString()))
+            }
+        }
+        val config = (client.validate("https://model.example.invalid/v1", "", "test-model") as ApiResult.Success).data
+        val question = "기계학습개론 과제 3 제출 마감이 바뀌었나요? 이전 마감과 현재 유효한 마감, 적용 대상, 그리고 제출 방식과 제출물이 그대로인지 비교해 주세요."
+        note("question: $question")
+        val result = runSchoolScheduleComparison(client, config, question, catalog, listOf(pdf))
+        note("=== RESULT opened=$opened httpCalls=$calls\n$result")
+
+        // 근거 읽기 / 답변 형식
+        if (result !is ApiResult.Success) {
+            val both = "pdf" in opened && correction.id in opened
+            fail((if (both) "[답변 형식] 두 문서를 읽었으나 검증 가능한 JSON/인용 실패: " else "[근거 읽기] 문서 미열람 $opened: ") + result)
+        }
+        val data = (result as ApiResult.Success).data
+        note("ANSWER: ${data.answer}")
+        data.sources.forEach { note("SOURCE: $it") }
+        assertTrue("[근거 읽기] PDF 미열람", "pdf" in opened)
+        assertTrue("[근거 읽기] readDocument(정정 공지) 미호출", correction.id in opened)
+        assertTrue("[근거 읽기] 검증된 출처 2개 미만", data.sources.size >= 2)
+        val quote = Regex("""— “(.*)”$""", RegexOption.DOT_MATCHES_ALL)
+        val pageTexts = sections.associate { it.page!! to it.text.replace(Regex("""\s+"""), " ") }
+        val noticeFlat = correctionText.replace(Regex("""\s+"""), " ")
+        val pdfSources = data.sources.filter { it.startsWith("선택한 PDF") }
+        val noticeSources = data.sources.filter { it.contains("공지 · [정정]") }
+        assertTrue("[근거 읽기] PDF 인용 없음", pdfSources.isNotEmpty())
+        assertTrue("[근거 읽기] 정정 공지 인용 없음", noticeSources.isNotEmpty())
+        for (s in pdfSources) {
+            val page = Regex("""· (\d+)쪽 —""").find(s)!!.groupValues[1].toInt()
+            val q = quote.find(s)!!.groupValues[1]
+            assertTrue("[근거 읽기] PDF ${page}쪽 원문에 없는 인용: $q", pageTexts.getValue(page).contains(q, ignoreCase = true))
+            note("VERIFIED pdf page=$page quote=$q")
+        }
+        for (s in noticeSources) {
+            val q = quote.find(s)!!.groupValues[1]
+            assertTrue("[근거 읽기] 공지 원문에 없는 인용: $q", noticeFlat.contains(q, ignoreCase = true))
+            note("VERIFIED notice quote=$q")
+        }
+        assertTrue("[근거 읽기] 이전 마감이 있는 PDF 2쪽 인용 없음", pdfSources.any { it.contains("· 2쪽 —") })
+        val pdfQuotes = compact(pdfSources.joinToString())
+        val noticeQuotes = compact(noticeSources.joinToString())
+        note("quote coverage: pdfOldDeadline=${pdfQuotes.contains("12월11일")} pdfSubmission=${pdfQuotes.contains("LMS") || pdfQuotes.contains("code.zip")} " +
+            "noticeNewDeadline=${noticeQuotes.contains("12월15일")} noticeTarget=${noticeQuotes.contains("분반")} noticeUnchanged=${noticeQuotes.contains("변경하지")}")
+        assertTrue("[근거 읽기] 인용이 이전 마감(PDF)·새 마감(공지) 중 하나도 직접 담지 않음",
+            pdfQuotes.contains("12월11일") || noticeQuotes.contains("12월15일"))
+
+        // 사실 판단
+        val a = compact(data.answer)
+        assertTrue("[사실 판단] 이전 마감 12월 11일 누락", a.contains("12월11일"))
+        assertTrue("[사실 판단] 이전 마감 시각 23:59 누락", a.contains("23:59") || a.contains("23시59분"))
+        assertTrue("[사실 판단] 새 마감 12월 15일 누락", a.contains("12월15일"))
+        assertTrue("[사실 판단] 새 마감 시각 18:00 누락", a.contains("18:00") || a.contains("18시") || a.contains("오후6시"))
+        assertTrue("[사실 판단] 적용 대상(01·02분반 전원) 누락", (a.contains("01") && a.contains("02")) || a.contains("전원") || a.contains("모든분반"))
+        assertTrue("[사실 판단] 제출 방식(LMS) 누락", a.contains("LMS", ignoreCase = true))
+        assertTrue("[사실 판단] 제출물(report.pdf/code.zip) 누락", a.contains("report.pdf") || a.contains("code.zip"))
+        assertTrue("[사실 판단] 제출 방식 유지 판단 누락",
+            Regex("유지|그대로|동일|변경되지|변경하지|변경없|변동없|바뀌지").containsMatchIn(a))
+        assertFalse("[사실 판단] 무관 공지 날짜(12월 8일)를 마감으로 혼동", a.contains("12월8일"))
+        note("ALL ASSERTIONS PASSED")
+    }
+}
