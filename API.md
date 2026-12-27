@@ -211,6 +211,8 @@
 | `summarize(source)` | `ApiResult<String>`. 저장된 서버의 한국어 요약 |
 | `crawl(startUrl, goal, reader)` | `ApiResult<CrawlResult>`. 답변과 실제로 읽은 페이지 주소. Android의 `WebViewPageReader(context)`를 전달 |
 
+`WebViewPageReader`는 문서와 하위 리소스 각각에 대해 같은 출처의 리디렉션을 최대 4회 따른다. 다른 `DynamicPageReader`가 리디렉션을 처리한다면 `RenderedPage(text, links, finalUrl = uri)`로 최종 문서 주소를 전달한다. 상대 링크와 읽은 페이지 목록은 이 주소를 기준으로 하며, `finalUrl`을 생략하면 요청 주소를 사용한다.
+
 요약과 크롤링은 `/v1/chat/completions`를 사용한다. 크롤링에는 도구 호출을 지원하는 모델이 필요하다. [화면과 서버 연결](docs/on-device-summary.md)
 
 ChatGPT 구독의 계정 연결, 이용 권한·모델 조회와 연결 해제 API는 공식 OAuth 연동을 검증할 때 추가한다.

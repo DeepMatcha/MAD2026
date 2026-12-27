@@ -107,7 +107,7 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
     fun summarize() {
         if (models.value.selected != GemmaModel.E4B || draft.isBlank() || mutableUi.value.downloading || mutableUi.value.generating) return
         val input = draft
-        mutableUi.value = SummaryUiState(generating = true, feedback = app.getString(R.string.generating))
+        mutableUi.value = SummaryUiState(generating = true, cancellable = true, feedback = app.getString(R.string.generating))
         request = scope.launch {
             mutableUi.value = when (val result = summarizer.summarize(input)) {
                 is ApiResult.Success -> SummaryUiState(answer = result.data)

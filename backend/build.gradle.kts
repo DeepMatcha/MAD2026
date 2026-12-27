@@ -21,6 +21,7 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.google.auth)
     implementation(libs.kotlinx.coroutines.android)
+    implementation("com.squareup.okhttp3:okhttp:5.4.0")
     testImplementation(project(":demo-data"))
     testImplementation(libs.junit)
 }

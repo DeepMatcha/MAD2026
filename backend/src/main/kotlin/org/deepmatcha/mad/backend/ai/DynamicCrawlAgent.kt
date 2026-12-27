@@ -15,7 +15,7 @@ import org.deepmatcha.mad.contract.ApiResult
 
 data class RenderedLink(val href: String, val label: String)
 
-data class RenderedPage(val text: String, val links: List<RenderedLink>)
+data class RenderedPage(val text: String, val links: List<RenderedLink>, val finalUrl: URI? = null)
 
 fun interface DynamicPageReader {
     suspend fun read(url: URI): ApiResult<RenderedPage>
@@ -134,6 +134,7 @@ internal class DynamicCrawlAgent(
 private class CrawlSession(private val origin: URI, private val reader: DynamicPageReader) {
     private val discovered = linkedMapOf<String, URI>()
     private val seen = mutableSetOf<URI>()
+    private var attempts = 0
     private val opened = mutableListOf<String>()
     val visitedUrls: List<String> get() = opened.toList()
 
@@ -143,21 +144,23 @@ private class CrawlSession(private val origin: URI, private val reader: DynamicP
     }
 
     suspend fun read(url: URI): ApiResult<String> {
-        if (seen.size >= 6) return failure(ApiErrorCode.SOURCE_UNAVAILABLE, "crawl_page_limit")
+        if (attempts >= 6) return failure(ApiErrorCode.SOURCE_UNAVAILABLE, "crawl_page_limit")
         if (!seen.add(url)) return failure(ApiErrorCode.CONFLICT, "crawl_page_already_attempted")
+        attempts++
         val page = when (val result = reader.read(url)) {
             is ApiResult.Success -> result.data
             is ApiResult.Failure -> return result
         }
-        opened.add(url.toString())
+        val finalUrl = crawlUrl((page.finalUrl ?: url).toString())
+        if (finalUrl == null || !sameCrawlOrigin(origin, finalUrl)) {
+            return failure(ApiErrorCode.FORBIDDEN, "invalid_crawl_target")
+        }
+        if (finalUrl != url && !seen.add(finalUrl)) return failure(ApiErrorCode.CONFLICT, "crawl_page_already_attempted")
+        opened.add(finalUrl.toString())
         val links = JsonArray()
         val pageTargets = mutableSetOf<URI>()
         for (link in page.links.take(100)) {
-            val next = try {
-                crawlUrl(url.resolve(link.href).toString())
-            } catch (_: IllegalArgumentException) {
-                null
-            } ?: continue
+            val next = resolveCrawlUrl(finalUrl, link.href) ?: continue
             if (!sameCrawlOrigin(origin, next) || next in seen || !pageTargets.add(next)) continue
             val id = "L${discovered.size + 1}"
             discovered[id] = next
@@ -171,11 +174,26 @@ private class CrawlSession(private val origin: URI, private val reader: DynamicP
         return ApiResult.Success(JsonObject().apply {
             // Keep query parameters and exact source URLs on the device.
             addProperty("page", opened.size)
-            addProperty("path", url.rawPath)
+            addProperty("path", finalUrl.rawPath)
             addProperty("text", page.text.take(7_000))
             add("links", links)
         }.toString())
     }
+}
+
+internal fun resolveCrawlUrl(base: URI, reference: String): URI? {
+    val target = reference.trim()
+    if (target.isEmpty()) return null
+    // URI.resolve drops the last path segment for a query-only reference.
+    val resolved = when (target.first()) {
+        '?' -> base.toString().substringBefore('?') + target
+        else -> try {
+            base.resolve(target).toString()
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+    }
+    return crawlUrl(resolved)
 }
 
 internal fun crawlUrl(raw: String): URI? {

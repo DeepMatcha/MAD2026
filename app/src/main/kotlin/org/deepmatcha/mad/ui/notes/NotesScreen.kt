@@ -236,6 +236,8 @@ fun NotesScreen(
     // ----------------------------------
     // 노트 열기
     // ----------------------------------
+    var editingNote by remember { mutableStateOf<NoteItem?>(null) }
+
     val openNote: (String) -> Unit = { noteId ->
         val note = notes.firstOrNull { it.id == noteId }
 
@@ -248,6 +250,8 @@ fun NotesScreen(
 
             if (assignmentId != null) {
                 onAssignmentClick(assignmentId)
+            } else if (note.kind == NoteKind.LOCAL && note.folderId == null && note.courseId == null) {
+                editingNote = note
             } else {
                 onNoteClick(note)
             }
@@ -757,6 +761,10 @@ fun NotesScreen(
                 }
             }
         }
+    }
+
+    editingNote?.let { note ->
+        LocalNoteActionsDialog(note = note, onDismiss = { editingNote = null })
     }
 
     // ==================================

@@ -11,9 +11,10 @@ import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
+import java.net.ProtocolException
 import java.net.Proxy
 import java.net.URI
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -22,6 +23,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Authenticator
+import okhttp3.CookieJar
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 import org.json.JSONObject
@@ -34,13 +39,13 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
     override suspend fun read(url: URI): ApiResult<RenderedPage> {
         val pageUrl = crawlUrl(url.toString())
             ?: return ApiResult.Failure(ApiErrorCode.INVALID_ARGUMENT, false, "invalid_crawl_target")
-        val document = withContext(Dispatchers.IO) { fetch(pageUrl, 1024 * 1024) }
+        val document = withContext(Dispatchers.IO) { fetchCrawlResource(pageUrl, pageUrl, 1024 * 1024) }
         if (document == null || document.mime != "text/html") {
             return ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, true, "crawl_document_unavailable")
         }
         return try {
             withContext(Dispatchers.Main.immediate) {
-                val page = withTimeoutOrNull(14_000) { render(pageUrl, document) }
+                val page = withTimeoutOrNull(14_000) { render(document) }
                 if (page == null) ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, true, "crawl_render_timeout")
                 else ApiResult.Success(page)
             }
@@ -52,7 +57,8 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private suspend fun render(url: URI, document: Resource): RenderedPage {
+    private suspend fun render(document: CrawlResource): RenderedPage {
+        val url = document.url
         val view = WebView(app)
         val loaded = CompletableDeferred<Unit>()
         val value = CompletableDeferred<String>()
@@ -100,8 +106,9 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
                         return WebResourceResponse(document.mime, document.encoding, 200, "OK",
                             mapOf("Content-Security-Policy" to policy), ByteArrayInputStream(document.bytes))
                     }
-                    if (transfers.incrementAndGet() > 24) return blocked()
-                    val resource = fetch(resourceUrl, 512 * 1024) ?: return blocked()
+                    val resource = fetchCrawlResource(url, resourceUrl, 512 * 1024) {
+                        transfers.incrementAndGet() <= 24
+                    } ?: return blocked()
                     return WebResourceResponse(resource.mime, resource.encoding, ByteArrayInputStream(resource.bytes))
                 }
             }
@@ -115,7 +122,7 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
             return RenderedPage(json.getString("text"), List(links.length()) { index ->
                 val link = links.getJSONArray(index)
                 RenderedLink(link.getString(0), link.getString(1))
-            })
+            }, finalUrl = url)
         } finally {
             if (!rendererGone) {
                 view.stopLoading()
@@ -123,45 +130,6 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
             }
         }
     }
-
-    private fun fetch(uri: URI, limit: Int): Resource? {
-        return try {
-            val connection = uri.toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
-            try {
-                connection.instanceFollowRedirects = false
-                connection.useCaches = false
-                connection.connectTimeout = 5_000
-                connection.readTimeout = 5_000
-                if (connection.responseCode !in 200..299) return null
-                val type = connection.contentType.orEmpty().split(';')
-                val mime = type.first().trim().lowercase().ifBlank { "application/octet-stream" }
-                val encoding = type.drop(1).firstNotNullOfOrNull {
-                    it.trim().takeIf { parameter -> parameter.startsWith("charset=", ignoreCase = true) }
-                        ?.substringAfter('=')?.trim('"')
-                }
-                val bytes = connection.inputStream.use { input ->
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count == -1) break
-                        if (count > limit - output.size()) return null
-                        output.write(buffer, 0, count)
-                    }
-                    output.toByteArray()
-                }
-                Resource(mime, encoding, bytes)
-            } finally {
-                connection.disconnect()
-            }
-        } catch (_: IOException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-    }
-
-    private data class Resource(val mime: String, val encoding: String?, val bytes: ByteArray)
 
     private fun blocked() = WebResourceResponse(
         "text/plain", "UTF-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)),
@@ -176,4 +144,81 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
             }))()
         """.trimIndent()
     }
+}
+
+internal data class CrawlResource(val url: URI, val mime: String, val encoding: String?, val bytes: ByteArray)
+
+private const val MAX_REDIRECTS = 4
+
+private val crawlClient = OkHttpClient.Builder()
+    .cookieJar(CookieJar.NO_COOKIES)
+    .authenticator(Authenticator.NONE)
+    .proxyAuthenticator(Authenticator.NONE)
+    .proxy(Proxy.NO_PROXY)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .retryOnConnectionFailure(false)
+    .connectTimeout(5, TimeUnit.SECONDS)
+    .readTimeout(5, TimeUnit.SECONDS)
+    .writeTimeout(5, TimeUnit.SECONDS)
+    .addNetworkInterceptor { chain ->
+        val response = chain.proceed(chain.request())
+        // OkHttp can replay certain error responses, even with connection retries disabled.
+        if (response.code >= 400) {
+            response.close()
+            throw ProtocolException("Crawl request returned HTTP ${response.code}")
+        }
+        response
+    }
+    .build()
+
+internal fun fetchCrawlResource(
+    origin: URI,
+    uri: URI,
+    limit: Int,
+    allowTransfer: () -> Boolean = { true },
+): CrawlResource? {
+    var current = crawlUrl(uri.toString()) ?: return null
+    val seen = mutableSetOf<URI>()
+    try {
+        for (redirects in 0..MAX_REDIRECTS) {
+            if (!sameCrawlOrigin(origin, current) || !seen.add(current) || !allowTransfer()) return null
+            val request = Request.Builder().url(current.toString()).get().build()
+            crawlClient.newCall(request).execute().use { response ->
+                when (response.code) {
+                    301, 302, 303, 307, 308 -> {
+                        if (redirects == MAX_REDIRECTS) return null
+                        val location = response.header("Location") ?: return null
+                        current = resolveCrawlUrl(current, location) ?: return null
+                        return@use
+                    }
+                    in 200..299 -> Unit
+                    else -> return null
+                }
+                val type = response.header("Content-Type").orEmpty().split(';')
+                val mime = type.first().trim().lowercase().ifBlank { "application/octet-stream" }
+                val encoding = type.drop(1).firstNotNullOfOrNull {
+                    it.trim().takeIf { parameter -> parameter.startsWith("charset=", ignoreCase = true) }
+                        ?.substringAfter('=')?.trim('"')
+                }
+                val bytes = response.body.byteStream().use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count == -1) break
+                        if (count > limit - output.size()) return null
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+                return CrawlResource(current, mime, encoding, bytes)
+            }
+        }
+    } catch (_: IOException) {
+        return null
+    } catch (_: IllegalArgumentException) {
+        return null
+    }
+    return null
 }
