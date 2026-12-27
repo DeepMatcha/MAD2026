@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ProvideTextStyle
@@ -88,6 +89,27 @@ internal fun formatPendingDateValue(raw: String?): String {
         return it.format(DateOnlyFormat)
     }
     return trimmed
+}
+
+internal enum class PendingChangesContent { LOADING, EMPTY, LIST }
+
+/** A `null` list means the first snapshot has not arrived yet, which is not the same as "nothing pending". */
+internal fun pendingChangesContent(changes: List<PendingChange>?): PendingChangesContent = when {
+    changes == null -> PendingChangesContent.LOADING
+    changes.isEmpty() -> PendingChangesContent.EMPTY
+    else -> PendingChangesContent.LIST
+}
+
+internal data class PendingResolution(val changeId: String, val approve: Boolean)
+
+internal fun pendingActionLabel(
+    changeId: String,
+    approve: Boolean,
+    inFlight: PendingResolution?
+): String = when {
+    inFlight == PendingResolution(changeId, approve) -> "Saving…"
+    approve -> "Apply new date"
+    else -> "Keep current"
 }
 
 /**
@@ -158,7 +180,7 @@ fun PendingChangesScreen(
 
     val pendingChanges by remember(dependencies) {
         dependencies.calendar.observePendingChanges()
-    }.collectAsState(initial = emptyList())
+    }.collectAsState<List<PendingChange>, List<PendingChange>?>(initial = null)
 
     val assignments by remember(dependencies) {
         dependencies.school.observeAssignments(includeCompleted = true, includeHidden = true)
@@ -171,12 +193,12 @@ fun PendingChangesScreen(
     val assignmentById = remember(assignments) { assignments.associateBy { it.id } }
     val courseNameById = remember(courses) { courses.associate { it.id to it.name } }
 
-    var busyChangeId by remember { mutableStateOf<String?>(null) }
+    var inFlight by remember { mutableStateOf<PendingResolution?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     fun resolve(change: PendingChange, approve: Boolean) {
-        if (busyChangeId != null) return
-        busyChangeId = change.id
+        if (inFlight != null) return
+        inFlight = PendingResolution(change.id, approve)
         errorMessage = null
         scope.launch {
             try {
@@ -188,7 +210,7 @@ fun PendingChangesScreen(
                     errorMessage = "Couldn't update that date change. Please try again."
                 }
             } finally {
-                busyChangeId = null
+                inFlight = null
             }
         }
     }
@@ -246,8 +268,25 @@ fun PendingChangesScreen(
                 )
             }
 
-            if (pendingChanges.isEmpty()) {
-                Column(
+            val changes = pendingChanges.orEmpty()
+            when (pendingChangesContent(pendingChanges)) {
+                PendingChangesContent.LOADING -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(color = MoaBlue)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "Checking for date changes…",
+                        color = SubText,
+                        fontSize = 13.sp
+                    )
+                }
+
+                PendingChangesContent.EMPTY -> Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(32.dp),
@@ -274,13 +313,13 @@ fun PendingChangesScreen(
                         fontSize = 13.sp
                     )
                 }
-            } else {
-                LazyColumn(
+
+                PendingChangesContent.LIST -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(pendingChanges, key = { it.id }) { change ->
+                    items(changes, key = { it.id }) { change ->
                         val assignment = assignmentById[change.itemId]
                         val calendarItem by produceState<CalendarItem?>(null, dependencies, change.itemId, assignment?.id) {
                             value = if (assignment == null) {
@@ -294,7 +333,6 @@ fun PendingChangesScreen(
                         }
                         val courseId = assignment?.courseId ?: calendarItem?.courseId
                         val courseName = courseNameById[courseId]
-                        val isBusy = busyChangeId == change.id
 
                         PendingChangeCard(
                             title = assignment?.title ?: calendarItem?.title ?: "School item",
@@ -302,8 +340,9 @@ fun PendingChangesScreen(
                             fieldLabel = pendingFieldLabel(change.field),
                             oldLabel = formatPendingDateValue(change.oldValue),
                             newLabel = formatPendingDateValue(change.newValue),
-                            busy = isBusy,
-                            enabled = busyChangeId == null,
+                            rejectLabel = pendingActionLabel(change.id, approve = false, inFlight),
+                            approveLabel = pendingActionLabel(change.id, approve = true, inFlight),
+                            enabled = inFlight == null,
                             onOpenItem = assignment?.let { { onOpenAssignment(it.id) } },
                             onReject = { resolve(change, approve = false) },
                             onApprove = { resolve(change, approve = true) }
@@ -322,7 +361,8 @@ private fun PendingChangeCard(
     fieldLabel: String,
     oldLabel: String,
     newLabel: String,
-    busy: Boolean,
+    rejectLabel: String,
+    approveLabel: String,
     enabled: Boolean,
     onOpenItem: (() -> Unit)?,
     onReject: () -> Unit,
@@ -438,7 +478,7 @@ private fun PendingChangeCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Keep current",
+                    text = rejectLabel,
                     color = Ink,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
@@ -454,7 +494,7 @@ private fun PendingChangeCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (busy) "Saving…" else "Apply new date",
+                    text = approveLabel,
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold

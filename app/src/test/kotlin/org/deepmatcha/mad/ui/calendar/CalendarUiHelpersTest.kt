@@ -4,6 +4,7 @@ import org.deepmatcha.mad.contract.CalendarItem
 import org.deepmatcha.mad.contract.CalendarKind
 import org.deepmatcha.mad.contract.KstMoment
 import org.deepmatcha.mad.contract.Origin
+import org.deepmatcha.mad.contract.PendingChange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -31,6 +32,32 @@ class CalendarUiHelpersTest {
         assertEquals("Not set", formatPendingDateValue(""))
         assertEquals("Not set", formatPendingDateValue("   "))
         assertEquals("TBD next week", formatPendingDateValue("TBD next week"))
+    }
+
+    @Test
+    fun pendingChangesAreNotReportedAsCaughtUpBeforeTheFirstSnapshot() {
+        val change = PendingChange("chg-1", "asg-1", "dueAt", "2026-10-28", "2026-10-30", null)
+
+        assertEquals(PendingChangesContent.LOADING, pendingChangesContent(null))
+        assertEquals(PendingChangesContent.EMPTY, pendingChangesContent(emptyList()))
+        assertEquals(PendingChangesContent.LIST, pendingChangesContent(listOf(change)))
+    }
+
+    @Test
+    fun onlyThePressedPendingActionShowsSaving() {
+        assertEquals("Keep current", pendingActionLabel("chg-1", approve = false, inFlight = null))
+        assertEquals("Apply new date", pendingActionLabel("chg-1", approve = true, inFlight = null))
+
+        val rejecting = PendingResolution("chg-1", approve = false)
+        assertEquals("Saving…", pendingActionLabel("chg-1", approve = false, inFlight = rejecting))
+        assertEquals("Apply new date", pendingActionLabel("chg-1", approve = true, inFlight = rejecting))
+
+        val approving = PendingResolution("chg-1", approve = true)
+        assertEquals("Keep current", pendingActionLabel("chg-1", approve = false, inFlight = approving))
+        assertEquals("Saving…", pendingActionLabel("chg-1", approve = true, inFlight = approving))
+
+        assertEquals("Keep current", pendingActionLabel("chg-2", approve = false, inFlight = rejecting))
+        assertEquals("Apply new date", pendingActionLabel("chg-2", approve = true, inFlight = approving))
     }
 
     @Test
