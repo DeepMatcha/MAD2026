@@ -1,8 +1,11 @@
 package org.deepmatcha.mad.ui.summary
 
 import android.text.format.Formatter
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,16 +19,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -41,10 +50,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -66,7 +77,7 @@ internal fun SummaryScreen(
     noticeId: String?,
     server: PersonalAiSettings?,
     onBack: () -> Unit,
-    onServerSettings: () -> Unit,
+    onOpenAdvanced: () -> Unit,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as MadApplication
@@ -99,7 +110,7 @@ internal fun SummaryScreen(
         }
     }
     LaunchedEffect(ui.answer) {
-        if (ui.answer.isNotBlank()) listState.animateScrollToItem(3)
+        if (ui.answer.isNotBlank()) listState.animateScrollToItem(2)
     }
 
     fun setSource(value: String) {
@@ -141,22 +152,46 @@ internal fun SummaryScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding().navigationBarsPadding().imePadding(),
         state = listState,
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.quick_back))
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconButton(onClick = onBack, modifier = Modifier.background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.quick_back))
+                    }
+                    Column {
+                        Text(stringResource(R.string.moa_ai), color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.quick_summary_title), style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.quick_summary_subtitle), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-                Text(stringResource(R.string.quick_summary_title), style = MaterialTheme.typography.headlineSmall)
+                Card(
+                    onClick = onOpenAdvanced, enabled = !busy,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Outlined.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.advanced_analysis), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.advanced_subtitle), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    }
+                }
             }
         }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryWorkspace(modelCard = {
+                SummaryCard(R.string.quick_summary_model) {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -172,8 +207,7 @@ internal fun SummaryScreen(
                     if (!aiEnabled) {
                         Text(stringResource(R.string.ai_disabled_notice), style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(stringResource(R.string.quick_summary_model), style = MaterialTheme.typography.titleMedium)
-                    Column(Modifier.selectableGroup()) {
+                    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SummaryModelOption(
                             stringResource(R.string.model_option, model.label, size),
                             mode == AiMode.DEVICE,
@@ -219,54 +253,52 @@ internal fun SummaryScreen(
                                 )
                             )
                         }
-                        TextButton(onClick = onServerSettings, enabled = !busy) { Text(stringResource(R.string.quick_server_settings)) }
+                        TextButton(onClick = onOpenAdvanced, enabled = !busy) { Text(stringResource(R.string.quick_server_settings)) }
                     }
                 }
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (app.activeDependencies != null) {
-                    TextButton(onClick = ::chooseSource, enabled = !busy && !choosingSource) {
-                        Text(stringResource(R.string.quick_source_picker))
+            }, sourceCard = {
+                SummaryCard(R.string.quick_source_heading) {
+                    if (app.activeDependencies != null) {
+                        OutlinedButton(onClick = ::chooseSource, enabled = !busy && !choosingSource) {
+                            Text(stringResource(R.string.quick_source_picker))
+                        }
                     }
+                    sourceMessage?.let { Text(stringResource(it)) }
+                    OutlinedTextField(
+                        value = source,
+                        onValueChange = ::setSource,
+                        label = { Text(stringResource(R.string.quick_summary_source)) },
+                        minLines = 4,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            focusManager.clearFocus()
+                            if (mode == AiMode.SERVER) viewModel.summarizeOnServer() else viewModel.summarize()
+                        },
+                        enabled = aiEnabled && !busy && source.isNotBlank() &&
+                            if (mode == AiMode.SERVER) serverReady else deviceReady,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.quick_summarize)) }
                 }
-                sourceMessage?.let { Text(stringResource(it)) }
-                OutlinedTextField(
-                    value = source,
-                    onValueChange = ::setSource,
-                    label = { Text(stringResource(R.string.quick_summary_source)) },
-                    minLines = 4,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(
-                    onClick = {
-                        focusManager.clearFocus()
-                        if (mode == AiMode.SERVER) viewModel.summarizeOnServer() else viewModel.summarize()
-                    },
-                    enabled = aiEnabled && !busy && source.isNotBlank() &&
-                        if (mode == AiMode.SERVER) serverReady else deviceReady,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.quick_summarize)) }
-            }
+            })
         }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.quick_summary_result), style = MaterialTheme.typography.titleMedium)
-                    if (ui.generating) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (ui.feedback.isNotBlank() && (ui.generating || mode == AiMode.SERVER || deviceReady)) {
-                        Text(ui.feedback)
-                    }
-                    if (ui.answer.isNotBlank()) {
-                        SelectionContainer { Text(ui.answer) }
-                    } else if (!ui.generating && ui.feedback.isBlank()) {
-                        Text(stringResource(R.string.quick_summary_placeholder))
-                    }
-                    if (ui.cancellable) {
-                        TextButton(onClick = viewModel::cancelRequest) { Text(stringResource(android.R.string.cancel)) }
-                    }
+            SummaryCard(R.string.quick_summary_result) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (ui.generating) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (ui.feedback.isNotBlank() && (ui.generating || mode == AiMode.SERVER || deviceReady)) {
+                    Text(ui.feedback)
+                }
+                if (ui.answer.isNotBlank()) {
+                    SelectionContainer { Text(ui.answer) }
+                } else if (!ui.generating && ui.feedback.isBlank()) {
+                    Text(stringResource(R.string.quick_summary_placeholder))
+                }
+                if (ui.cancellable) {
+                    TextButton(onClick = viewModel::cancelRequest) { Text(stringResource(android.R.string.cancel)) }
                 }
             }
         }
@@ -303,14 +335,43 @@ internal fun SummaryScreen(
 }
 
 @Composable
+private fun SummaryWorkspace(modelCard: @Composable () -> Unit, sourceCard: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 680.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f)) { modelCard() }
+                Column(Modifier.weight(1.3f)) { sourceCard() }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { modelCard(); sourceCard() }
+        }
+    }
+}
+
+@Composable
+private fun SummaryCard(title: Int, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            content()
+        }
+    }
+}
+
+@Composable
 private fun SummaryModelOption(text: String, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
-            .padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
+            .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         RadioButton(selected = selected, onClick = null, enabled = enabled)
-        Text(text)
+        Text(text, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }

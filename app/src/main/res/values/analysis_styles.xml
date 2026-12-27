@@ -1,0 +1,77 @@
+<resources>
+    <!-- View equivalents of the Compose Moa palette. -->
+    <color name="analysis_blue">#4F73B5</color>
+    <color name="analysis_ink">#171923</color>
+    <color name="analysis_muted">#586478</color>
+    <color name="analysis_canvas">#F8F9FB</color>
+    <color name="analysis_highlight">#E8EEFA</color>
+
+    <style name="MoaAnalysisTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/analysis_blue</item>
+        <item name="android:textColorPrimary">@color/analysis_ink</item>
+        <item name="android:textColorSecondary">@color/analysis_muted</item>
+        <item name="android:editTextStyle">@style/AnalysisField</item>
+        <item name="android:buttonStyle">@style/AnalysisButton</item>
+    </style>
+
+    <style name="AnalysisPanel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/analysis_panel</item>
+        <item name="android:padding">18dp</item>
+    </style>
+    <style name="AnalysisHeading">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/analysis_ink</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:layout_marginBottom">6dp</item>
+    </style>
+    <style name="AnalysisChoice" parent="@android:style/Widget.Material.CompoundButton.RadioButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:background">@drawable/analysis_tile</item>
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+    <style name="AnalysisField" parent="@android:style/Widget.Material.Light.EditText">
+        <item name="android:background">@drawable/analysis_tile</item>
+        <item name="android:textColorHint">@color/analysis_muted</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="AnalysisButton" parent="@android:style/Widget.Material.Light.Button.Borderless">
+        <item name="android:background">@drawable/analysis_tile</item>
+        <item name="android:textColor">@color/analysis_button_text</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+    <style name="AnalysisButton.Pair">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:paddingHorizontal">8dp</item>
+    </style>
+    <style name="AnalysisButton.Primary">
+        <item name="android:backgroundTint">@color/analysis_action_fill</item>
+        <item name="android:textColor">@color/analysis_action_text</item>
+    </style>
+
+    <style name="AnalysisColumns">
+        <item name="android:orientation">vertical</item>
+    </style>
+    <style name="AnalysisSidebar" parent="AnalysisPanel" />
+    <style name="AnalysisDetail">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">14dp</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+</resources>

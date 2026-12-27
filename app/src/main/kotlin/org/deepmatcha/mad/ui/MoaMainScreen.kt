@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun MoaMainScreen(
     isDemo: Boolean,
-    onOpenAi: () -> Unit,
     onAccount: () -> Unit,
     onQuickSummary: (LatestNoticeBrief?) -> Unit,
 ) {
@@ -170,7 +169,6 @@ internal fun MoaMainScreen(
                         modifier = Modifier.padding(bottom = barPadding.calculateBottomPadding()),
                         isDemo = isDemo,
                         onSettingsClick = onAccount,
-                        onOpenAi = onOpenAi,
                         onQuickSummary = onQuickSummary,
                         onTaskClick = { assignmentId ->
                             selectedAssignmentId = assignmentId

@@ -1,114 +1,123 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/analysis_scroll" android:theme="@style/MoaAnalysisTheme"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:fillViewport="true" android:fitsSystemWindows="true">
+    android:background="@color/analysis_canvas" android:fitsSystemWindows="true" android:fillViewport="true">
+
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="20dp" android:focusableInTouchMode="true">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/summary_title" android:textAppearance="?android:attr/textAppearanceLarge" />
-        <Switch android:id="@+id/ai_enabled_toggle" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:minHeight="48dp" android:layout_marginTop="8dp"
-            android:saveEnabled="false" android:text="@string/ai_enabled_toggle" />
-        <TextView android:id="@+id/ai_disabled_notice" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="@string/ai_disabled_notice"
-            android:visibility="gone" />
-        <RadioGroup android:id="@+id/ai_modes" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:layout_marginTop="12dp">
-            <RadioButton android:id="@+id/mode_device" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="@string/mode_device" android:checked="true" />
-            <RadioButton android:id="@+id/mode_server" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="@string/mode_server" />
-            <RadioButton android:id="@+id/mode_school" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="@string/mode_school" />
-            <RadioButton android:id="@+id/mode_compare" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/mode_compare" />
-            <RadioButton android:id="@+id/mode_crawl" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="@string/mode_crawl" />
-        </RadioGroup>
-        <LinearLayout android:id="@+id/device_config" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView android:id="@+id/model_size" android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-            <Button android:id="@+id/use_model" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <TextView android:id="@+id/model_status" android:layout_width="match_parent" android:layout_height="wrap_content" />
-            <ProgressBar android:id="@+id/download_progress" style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
-            <Button android:id="@+id/cancel_download" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/cancel_download" android:visibility="gone" />
-        </LinearLayout>
-        <LinearLayout android:id="@+id/server_config" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/server_notice" />
-            <EditText android:id="@+id/server_url" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:inputType="textUri" android:singleLine="true"
-                android:hint="@string/server_url" android:maxLength="2048" />
-            <EditText android:id="@+id/server_model" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:inputType="textNoSuggestions"
-                android:singleLine="true" android:maxLength="200" android:hint="@string/server_model" />
-            <EditText android:id="@+id/server_key" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:inputType="textPassword"
-                android:singleLine="true" android:saveEnabled="false" android:importantForAutofill="no" android:maxLength="2048"
-                android:hint="@string/server_key" />
-            <CheckBox android:id="@+id/remove_server_key" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="@string/remove_server_key" android:visibility="gone" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal" android:layout_marginBottom="16dp">
+            <ImageButton android:id="@+id/analysis_back" android:layout_width="48dp" android:layout_height="48dp"
+                android:background="@drawable/analysis_panel" android:foreground="?android:attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/analysis_back" android:contentDescription="@string/quick_back" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <Button android:id="@+id/save_server" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:text="@string/save_server" />
-                <Button android:id="@+id/test_server" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:text="@string/test_server" />
+                android:layout_marginStart="12dp" android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/moa_ai"
+                    android:textSize="12sp" android:textStyle="bold" android:letterSpacing="0.08" android:textColor="@color/analysis_blue" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/summary_title"
+                    android:textSize="24sp" android:textStyle="bold" android:textColor="@color/analysis_ink" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/advanced_subtitle" android:textSize="13sp" android:textColor="@color/analysis_muted" />
             </LinearLayout>
-            <CheckBox android:id="@+id/allow_notice_server" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:minHeight="48dp" android:saveEnabled="false"
-                android:text="@string/allow_notice_server" android:visibility="gone" />
         </LinearLayout>
-        <LinearLayout android:id="@+id/summary_input" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="20dp" android:labelFor="@id/source_text" android:text="@string/source_label"/>
-            <Button android:id="@+id/pick_source" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/pick_source" />
-            <Button android:id="@+id/pick_pdf" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/pick_pdf" />
-            <TextView android:id="@+id/document_preview" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:maxLines="5" android:ellipsize="end" android:saveEnabled="false" />
-            <Button android:id="@+id/clear_document" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/clear_document" />
-            <EditText android:id="@+id/source_text" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:minLines="4" android:gravity="top|start" android:inputType="textMultiLine" android:saveEnabled="false"
-                android:hint="@string/source_hint" />
-        </LinearLayout>
-        <LinearLayout android:id="@+id/crawl_input" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-            <TextView android:id="@+id/search_notice" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/crawl_notice" />
-            <LinearLayout android:id="@+id/compare_files" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:visibility="gone">
-            <Button android:id="@+id/add_compare_files" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/add_compare_files" />
-                <TextView android:id="@+id/compare_file_names" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:saveEnabled="false" android:textIsSelectable="true" />
-            <Button android:id="@+id/clear_compare_files" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/clear_compare_files" />
+
+        <LinearLayout style="@style/AnalysisColumns" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:baselineAligned="false">
+            <LinearLayout style="@style/AnalysisSidebar">
+                <TextView style="@style/AnalysisHeading" android:text="@string/analysis_features" />
+                <Switch android:id="@+id/ai_enabled_toggle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:minHeight="48dp" android:saveEnabled="false" android:text="@string/ai_enabled_toggle" />
+                <TextView android:id="@+id/ai_disabled_notice" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/ai_disabled_notice" android:visibility="gone" />
+                <RadioGroup android:id="@+id/ai_modes" android:layout_width="match_parent" android:layout_height="wrap_content">
+                    <RadioButton android:id="@+id/mode_device" style="@style/AnalysisChoice" android:text="@string/mode_device" android:checked="true" />
+                    <RadioButton android:id="@+id/mode_server" style="@style/AnalysisChoice" android:text="@string/mode_server" />
+                    <RadioButton android:id="@+id/mode_school" style="@style/AnalysisChoice" android:text="@string/mode_school" />
+                    <RadioButton android:id="@+id/mode_compare" style="@style/AnalysisChoice" android:text="@string/mode_compare" />
+                    <RadioButton android:id="@+id/mode_crawl" style="@style/AnalysisChoice" android:text="@string/mode_crawl" />
+                </RadioGroup>
             </LinearLayout>
-            <EditText android:id="@+id/crawl_url" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:inputType="textUri" android:singleLine="true"
-                android:saveEnabled="false" android:maxLength="2048" android:hint="@string/crawl_url" />
-            <EditText android:id="@+id/crawl_goal" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:inputType="textMultiLine" android:minLines="2"
-                android:saveEnabled="false" android:maxLength="2000" android:hint="@string/crawl_goal" />
+
+            <LinearLayout style="@style/AnalysisDetail">
+                <LinearLayout android:id="@+id/device_config" style="@style/AnalysisPanel">
+                    <TextView android:id="@+id/model_size" style="@style/AnalysisHeading" />
+                    <TextView android:id="@+id/model_status" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                    <Button android:id="@+id/use_model" style="@style/AnalysisButton.Primary" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:layout_marginTop="10dp" />
+                    <ProgressBar android:id="@+id/download_progress" style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
+                    <Button android:id="@+id/cancel_download" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/cancel_download" android:visibility="gone" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/server_config" style="@style/AnalysisPanel" android:visibility="gone">
+                    <TextView style="@style/AnalysisHeading" android:text="@string/quick_server_settings" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/server_notice" />
+                    <EditText android:id="@+id/server_url" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:inputType="textUri" android:singleLine="true" android:hint="@string/server_url" android:maxLength="2048" />
+                    <EditText android:id="@+id/server_model" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:inputType="textNoSuggestions" android:singleLine="true" android:maxLength="200" android:hint="@string/server_model" />
+                    <EditText android:id="@+id/server_key" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:inputType="textPassword" android:singleLine="true" android:saveEnabled="false"
+                        android:importantForAutofill="no" android:maxLength="2048" android:hint="@string/server_key" />
+                    <CheckBox android:id="@+id/remove_server_key" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/remove_server_key" android:visibility="gone" />
+                    <Button android:id="@+id/save_server" style="@style/AnalysisButton.Primary" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/save_server" />
+                    <Button android:id="@+id/test_server" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp" android:text="@string/test_server" />
+                    <CheckBox android:id="@+id/allow_notice_server" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:saveEnabled="false" android:text="@string/allow_notice_server" android:visibility="gone" />
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/summary_input" style="@style/AnalysisPanel" android:layout_marginTop="14dp">
+                    <TextView style="@style/AnalysisHeading" android:labelFor="@id/source_text" android:text="@string/source_label" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                        <Button android:id="@+id/pick_source" style="@style/AnalysisButton.Pair" android:text="@string/pick_source" />
+                        <Button android:id="@+id/pick_pdf" style="@style/AnalysisButton.Pair" android:layout_marginStart="8dp" android:text="@string/pick_pdf" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/document_preview" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:maxLines="5" android:ellipsize="end" android:saveEnabled="false" />
+                    <Button android:id="@+id/clear_document" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/clear_document" />
+                    <EditText android:id="@+id/source_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:minLines="4" android:gravity="top|start" android:inputType="textMultiLine" android:saveEnabled="false"
+                        android:hint="@string/source_hint" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/crawl_input" style="@style/AnalysisPanel" android:layout_marginTop="14dp" android:visibility="gone">
+                    <TextView style="@style/AnalysisHeading" android:text="@string/crawl_goal" />
+                    <TextView android:id="@+id/search_notice" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/crawl_notice" />
+                    <LinearLayout android:id="@+id/compare_files" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:visibility="gone">
+                        <Button android:id="@+id/add_compare_files" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp" android:text="@string/add_compare_files" />
+                        <TextView android:id="@+id/compare_file_names" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:saveEnabled="false" android:textIsSelectable="true" />
+                        <Button android:id="@+id/clear_compare_files" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/clear_compare_files" />
+                    </LinearLayout>
+                    <EditText android:id="@+id/crawl_url" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                        android:inputType="textUri" android:singleLine="true" android:saveEnabled="false" android:maxLength="2048" android:hint="@string/crawl_url" />
+                    <EditText android:id="@+id/crawl_goal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                        android:inputType="textMultiLine" android:minLines="2" android:saveEnabled="false" android:maxLength="2000" android:hint="@string/crawl_goal" />
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <Button android:id="@+id/extract_schedule" style="@style/AnalysisButton.Pair" android:layout_marginTop="10dp" android:text="@string/extract_schedule" />
+                    <Button android:id="@+id/scan_course" style="@style/AnalysisButton.Pair" android:layout_marginTop="10dp"
+                        android:layout_marginStart="8dp" android:text="@string/scan_course" />
+                </LinearLayout>
+                <Button android:id="@+id/summarize" style="@style/AnalysisButton.Primary" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/summarize" />
+                <Button android:id="@+id/cancel_generation" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@android:string/cancel" android:visibility="gone" />
+
+                <LinearLayout style="@style/AnalysisPanel" android:layout_marginTop="14dp">
+                    <TextView style="@style/AnalysisHeading" android:text="@string/analysis_result" />
+                    <TextView android:id="@+id/feedback" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:textColor="@color/analysis_blue" android:accessibilityLiveRegion="polite" />
+                    <TextView android:id="@+id/answer" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:hint="@string/analysis_result_hint" android:textColorHint="@color/analysis_muted"
+                        android:lineSpacingExtra="4dp" android:textIsSelectable="true" android:saveEnabled="false" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
-        <Button android:id="@+id/extract_schedule" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/extract_schedule" />
-        <Button android:id="@+id/scan_course" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/scan_course" />
-        <Button android:id="@+id/summarize" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/summarize" />
-        <Button android:id="@+id/cancel_generation" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:text="@android:string/cancel" android:visibility="gone" />
-        <TextView android:id="@+id/feedback" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:accessibilityLiveRegion="polite" />
-        <TextView android:id="@+id/answer" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" android:textIsSelectable="true" android:saveEnabled="false" />
     </LinearLayout>
 </ScrollView>
