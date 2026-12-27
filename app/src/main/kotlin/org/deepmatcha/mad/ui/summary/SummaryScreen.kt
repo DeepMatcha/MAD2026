@@ -28,6 +28,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,9 +50,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.deepmatcha.mad.AiMode
+import org.deepmatcha.mad.BuildConfig
 import org.deepmatcha.mad.MadApplication
 import org.deepmatcha.mad.R
 import org.deepmatcha.mad.SummaryViewModel
+import org.deepmatcha.mad.isAllowedForBuild
 import org.deepmatcha.mad.backend.ai.PersonalAiSettings
 import org.deepmatcha.mad.backend.ai.visibleSchoolText
 import org.deepmatcha.mad.contract.MadDependencies
@@ -69,6 +72,7 @@ internal fun SummaryScreen(
     val app = context.applicationContext as MadApplication
     val models by viewModel.models.collectAsState()
     val ui by viewModel.ui.collectAsState()
+    val aiEnabled by viewModel.aiEnabled.collectAsState()
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
@@ -84,7 +88,9 @@ internal fun SummaryScreen(
     val size = Formatter.formatFileSize(context, model.sizeBytes)
     val downloaded = model in models.installed
     val deviceReady = models.selected == model
-    val busy = ui.generating || ui.downloading || models.download != null
+    val downloading = ui.downloading || models.download != null
+    val busy = ui.generating || downloading
+    val serverReady = server?.isAllowedForBuild() == true
 
     LaunchedEffect(noticeId) {
         if (noticeId != null) {
@@ -151,6 +157,21 @@ internal fun SummaryScreen(
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(stringResource(R.string.ai_enabled_toggle), style = MaterialTheme.typography.titleMedium)
+                        Switch(
+                            checked = aiEnabled,
+                            enabled = !downloading,
+                            onCheckedChange = viewModel::setAiEnabled,
+                        )
+                    }
+                    if (!aiEnabled) {
+                        Text(stringResource(R.string.ai_disabled_notice), style = MaterialTheme.typography.bodySmall)
+                    }
                     Text(stringResource(R.string.quick_summary_model), style = MaterialTheme.typography.titleMedium)
                     Column(Modifier.selectableGroup()) {
                         SummaryModelOption(
@@ -167,7 +188,7 @@ internal fun SummaryScreen(
                     if (mode == AiMode.DEVICE) {
                         if (deviceReady) Text(stringResource(R.string.selected_model, model.label))
                         else TextButton(
-                            enabled = !busy,
+                            enabled = aiEnabled && !busy,
                             onClick = { if (downloaded) viewModel.selectModel() else downloadPrompt = true },
                         ) {
                             Text(
@@ -190,7 +211,13 @@ internal fun SummaryScreen(
                     } else {
                         if (server != null) {
                             Text(server.modelId ?: stringResource(R.string.quick_server_default_model))
-                            Text(stringResource(R.string.quick_server_consent))
+                            Text(
+                                stringResource(
+                                    if (serverReady) R.string.quick_server_consent
+                                    else if (BuildConfig.DEBUG) R.string.server_https_required_debug
+                                    else R.string.server_https_required
+                                )
+                            )
                         }
                         TextButton(onClick = onServerSettings, enabled = !busy) { Text(stringResource(R.string.quick_server_settings)) }
                     }
@@ -218,8 +245,8 @@ internal fun SummaryScreen(
                         focusManager.clearFocus()
                         if (mode == AiMode.SERVER) viewModel.summarizeOnServer() else viewModel.summarize()
                     },
-                    enabled = !busy && source.isNotBlank() &&
-                        if (mode == AiMode.SERVER) server != null else deviceReady,
+                    enabled = aiEnabled && !busy && source.isNotBlank() &&
+                        if (mode == AiMode.SERVER) serverReady else deviceReady,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.quick_summarize)) }
             }

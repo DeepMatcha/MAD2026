@@ -52,6 +52,8 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
     private val noticeRevision = MutableStateFlow(0)
     private val noticeStore by lazy { NoticeSummaryStore(this) }
     private val personalAi by lazy { PersonalAiWorkspace(this) }
+    private val mutableAiEnabled by lazy { MutableStateFlow(noticeStore.isAiEnabled()) }
+    internal val aiEnabled: StateFlow<Boolean> get() = mutableAiEnabled.asStateFlow()
     private val noticeController by lazy {
         val sessions = accountSession.state.onEach { account ->
             if (account.backend != null && demo.value) exitDemo()
@@ -68,11 +70,14 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
                     }.distinctUntilChanged()
                 } else flowOf(true)
                 if (noticeOwner != session.owner) return@flow
-                val approved = noticeServerFor(session.owner)
-                val engine = NoticeOneLineEngine(this@MadApplication, approved)
+                val enabled = aiEnabled.value
+                val approved = if (enabled) noticeServerFor(session.owner) else null
+                val engine = NoticeOneLineEngine(this@MadApplication, approved, enabled)
                 val summary = LatestNoticeSummary(session.school, noticeStore, { resource ->
+                    val currentEnabled = aiEnabled.value
+                    val currentApproved = if (currentEnabled) noticeServerFor(session.owner) else null
                     if (foreground.value && !accountSession.state.value.syncing &&
-                        noticeOwner == session.owner && noticeServerFor(session.owner) == approved
+                        noticeOwner == session.owner && currentEnabled == enabled && currentApproved == approved
                     ) {
                         engine.generate(resource)
                     } else null
@@ -86,6 +91,13 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
     internal val latestNoticeSummary: StateFlow<LatestNoticeState> get() = noticeController.state
     internal val noticeOwner: String? get() = noticeSession(accountSession.state.value, signedInDemo.value)?.owner
 
+    internal fun setAiEnabled(enabled: Boolean) {
+        if (mutableAiEnabled.value == enabled) return
+        noticeStore.setAiEnabled(enabled)
+        mutableAiEnabled.value = enabled
+        noticeSettingsChanged()
+    }
+
     private fun noticeSession(account: CanvasAccountState, demoSession: NoticeSession?): NoticeSession? {
         if (account.restoring) return null
         val backend = account.backend ?: return demoSession
@@ -96,14 +108,14 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
     internal fun noticeServerFor(owner: String): PersonalAiSettings? {
         if (noticeOwner != owner) return null
         val approved = noticeStore.serverFor(owner) ?: return null
-        val saved = personalAi.settings() ?: return null
+        val saved = personalAi.settings()?.takeIf { it.isAllowedForBuild() } ?: return null
         return approved.takeIf { it.baseUrl == saved.baseUrl && it.modelId == saved.modelId }
     }
 
     internal fun setNoticeServer(owner: String, server: PersonalAiSettings?) {
         if (noticeOwner != owner) return
         if (server != null) {
-            val saved = personalAi.settings() ?: return
+            val saved = personalAi.settings()?.takeIf { it.isAllowedForBuild() } ?: return
             if (server.baseUrl != saved.baseUrl || server.modelId != saved.modelId) return
         }
         noticeStore.allowServer(owner, server)
