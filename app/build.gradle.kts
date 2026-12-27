@@ -27,8 +27,8 @@ android {
         minSdk = 26
         applicationId = "org.deepmatcha.mad"
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 8
+        versionName = "0.1.7"
     }
 
     buildFeatures {
@@ -60,6 +60,8 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.markwon.core)
+    implementation(libs.markwon.tables)
     // Compose Preview
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

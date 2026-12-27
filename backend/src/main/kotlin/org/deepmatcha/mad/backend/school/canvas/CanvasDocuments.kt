@@ -62,10 +62,16 @@ internal class CanvasDocuments(
         val documents = listDocuments(courseId)
         if (documents !is ApiResult.Success || documents.data.none { it.id == id }) return pdfError("pdf_access")
         val course = store.state.value.courses[courseId]?.course?.source?.externalId ?: return pdfError("pdf_access")
+        val result = readConfirmedPdf(course, fileId)
+        return if (result is ApiResult.Failure && result.code == ApiErrorCode.UNAUTHENTICATED) pdfError("pdf_access") else result
+    }
+
+    /** Caller holds a freshly observed course Files entry or an attachment in a visible course resource. */
+    internal suspend fun readConfirmedPdf(course: String, fileId: String): ApiResult<List<DocumentSection>> {
         val app = context ?: return ApiResult.Failure(ApiErrorCode.UNSUPPORTED, false, "pdf_unavailable")
         val metadata = when (val result = client.fileMetadata(fileId)) {
             is ApiResult.Success -> result.data
-            is ApiResult.Failure -> return if (result.code in setOf(ApiErrorCode.FORBIDDEN, ApiErrorCode.UNAUTHENTICATED))
+            is ApiResult.Failure -> return if (result.code == ApiErrorCode.FORBIDDEN && !result.blocksCanvasQuestion)
                 pdfError("pdf_access") else result
         }
         return client.readPdf(app, course, fileId, metadata)

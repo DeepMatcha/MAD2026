@@ -15,8 +15,42 @@ internal class LocalTimetable(private val store: SchoolStore) : TimetableReposit
     override suspend fun getTimetableEntry(entryId: String) = store.state.value.planner.timetable[entryId].orNotFound()
 
     override suspend fun createTimetableEntry(input: TimetableEntryInput) = store.update { state ->
-        state.save(TimetableEntry(newId(), input.courseId, input.title, input.dayOfWeek, input.startTime,
-            input.endTime, input.location, input.validFrom, input.validUntil))
+        state.save(input.asEntry())
+    }
+
+    override suspend fun importTimetableEntries(inputs: List<TimetableEntryInput>) =
+        store.update { it.importEntries(inputs, Instant.now()) }
+
+    internal suspend fun importCauCourse(course: StoredCourse, lecture: CauLecture, now: () -> Instant) = store.update { state ->
+        val current = now()
+        if (!state.canRegisterCauCourse(course, lecture.term, current)) return@update state to ApiResult.Success(0)
+        val title = lecture.title.cauCourseSearchKey()
+        val independent = state.planner.timetable.values.filter { entry ->
+            entry.courseId == null && entry.overlaps(lecture.term) && entry.title.cauCourseSearchKey() == title
+        }
+        val missing = lecture.entries(course.course.id).filterNot { input ->
+            independent.any { it.dayOfWeek == input.dayOfWeek && it.startTime == input.startTime && it.endTime == input.endTime }
+        }
+        val (updated, result) = if (missing.isEmpty()) state to ApiResult.Success(0) else state.importEntries(missing, current)
+        if (result !is ApiResult.Success) return@update state to result
+        val imported = state.planner.cauTimetableImportedTerms.orEmpty() + (course.course.id to lecture.term.key)
+        updated.copy(planner = updated.planner.copy(cauTimetableImportedTerms = imported)) to result
+    }
+
+    private fun SchoolState.importEntries(inputs: List<TimetableEntryInput>, now: Instant): Pair<SchoolState, ApiResult<Int>> {
+        if (inputs.isEmpty()) return this to invalid()
+        val entries = inputs.distinct().map { it.asEntry() }
+        for (entry in entries) {
+            val failure = validate(entry)
+            if (failure != null) return this to failure
+            if (!isCurrentCourse(entry.courseId, now)) return this to notFound()
+        }
+        val existing = planner.timetable
+        val additions = entries.filterNot { candidate ->
+            existing.values.any { candidate.copy(id = it.id) == it }
+        }
+        return copy(planner = planner.copy(timetable = existing + additions.associateBy { it.id })) to
+            ApiResult.Success(additions.size)
     }
 
     override suspend fun updateTimetableEntry(entryId: String, patch: TimetableEntryPatch) = store.update { state ->
@@ -33,14 +67,22 @@ internal class LocalTimetable(private val store: SchoolStore) : TimetableReposit
     }
 
     private fun SchoolState.save(entry: TimetableEntry): Pair<SchoolState, ApiResult<TimetableEntry>> {
-        val from = entry.validFrom
-        val until = entry.validUntil
-        if (entry.title.isBlank() || entry.endTime <= entry.startTime ||
-            (from != null && until != null && from > until)) return this to invalid()
-        if (entry.courseId != null && entry.courseId !in courses) return this to notFound()
+        validate(entry)?.let { return this to it }
         val next = planner.copy(timetable = planner.timetable + (entry.id to entry))
         return copy(planner = next) to ApiResult.Success(entry)
     }
+
+    private fun SchoolState.validate(entry: TimetableEntry): ApiResult.Failure? {
+        val from = entry.validFrom
+        val until = entry.validUntil
+        if (entry.title.isBlank() || entry.endTime <= entry.startTime ||
+            (from != null && until != null && from > until)) return invalid()
+        if (entry.courseId != null && entry.courseId !in courses) return notFound()
+        return null
+    }
+
+    private fun TimetableEntryInput.asEntry() =
+        TimetableEntry(newId(), courseId, title, dayOfWeek, startTime, endTime, location, validFrom, validUntil)
 }
 
 internal fun TimetableEntry.occurrences(range: DateRange): List<CalendarItem> {

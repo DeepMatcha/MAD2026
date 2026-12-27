@@ -114,6 +114,9 @@ interface TimetableRepository {
         input: TimetableEntryInput
     ): ApiResult<TimetableEntry>
 
+    /** Saves all recurring meetings together and returns the count of newly added entries. */
+    suspend fun importTimetableEntries(inputs: List<TimetableEntryInput>): ApiResult<Int>
+
     suspend fun updateTimetableEntry(
         entryId: String,
         patch: TimetableEntryPatch

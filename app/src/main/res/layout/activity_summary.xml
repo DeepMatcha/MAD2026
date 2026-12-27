@@ -30,7 +30,7 @@
                 <TextView android:id="@+id/ai_disabled_notice" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:text="@string/ai_disabled_notice" android:visibility="gone" />
                 <RadioGroup android:id="@+id/ai_modes" android:layout_width="match_parent" android:layout_height="wrap_content">
-                    <RadioButton android:id="@+id/mode_device" style="@style/AnalysisChoice" android:text="@string/mode_device" android:checked="true" />
+                    <RadioButton android:id="@+id/mode_device" style="@style/AnalysisChoice" android:text="@string/mode_device" />
                     <RadioButton android:id="@+id/mode_server" style="@style/AnalysisChoice" android:text="@string/mode_server" />
                     <RadioButton android:id="@+id/mode_school" style="@style/AnalysisChoice" android:text="@string/mode_school" />
                     <RadioButton android:id="@+id/mode_compare" style="@style/AnalysisChoice" android:text="@string/mode_compare" />
@@ -52,6 +52,7 @@
                 <LinearLayout android:id="@+id/server_config" style="@style/AnalysisPanel" android:visibility="gone">
                     <TextView style="@style/AnalysisHeading" android:text="@string/quick_server_settings" />
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/server_notice" />
+                    <TextView android:id="@+id/server_http_notice" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/server_http_notice" android:visibility="gone" />
                     <EditText android:id="@+id/server_url" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="8dp" android:inputType="textUri" android:singleLine="true" android:hint="@string/server_url" android:maxLength="2048" />
                     <EditText android:id="@+id/server_model" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -65,6 +66,9 @@
                         android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/save_server" />
                     <Button android:id="@+id/test_server" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="6dp" android:text="@string/test_server" />
+                    <CheckBox android:id="@+id/allow_canvas_questions" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:saveEnabled="false" android:text="@string/canvas_default_toggle" android:visibility="gone" />
+                    <TextView android:id="@+id/canvas_consent" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
                     <CheckBox android:id="@+id/allow_notice_server" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:minHeight="48dp" android:saveEnabled="false" android:text="@string/allow_notice_server" android:visibility="gone" />
                 </LinearLayout>
@@ -75,9 +79,16 @@
                         <Button android:id="@+id/pick_source" style="@style/AnalysisButton.Pair" android:text="@string/pick_source" />
                         <Button android:id="@+id/pick_pdf" style="@style/AnalysisButton.Pair" android:layout_marginStart="8dp" android:text="@string/pick_pdf" />
                     </LinearLayout>
+                    <TextView android:id="@+id/source_course" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:visibility="gone" android:saveEnabled="false" android:textStyle="bold" />
                     <TextView android:id="@+id/document_preview" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:maxLines="5" android:ellipsize="end" android:saveEnabled="false" />
                     <Button android:id="@+id/clear_document" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/clear_document" />
+                    <CheckBox android:id="@+id/canvas_material_only" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/canvas_material_mode" android:saveEnabled="false" android:visibility="gone" />
+                    <EditText android:id="@+id/canvas_question" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minLines="3" android:inputType="textMultiLine" android:saveEnabled="false" android:visibility="gone"
+                        android:hint="@string/canvas_question_hint" android:maxLength="1200" />
                     <EditText android:id="@+id/source_text" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="8dp" android:minLines="4" android:gravity="top|start" android:inputType="textMultiLine" android:saveEnabled="false"
                         android:hint="@string/source_hint" />
@@ -113,6 +124,8 @@
                     <TextView style="@style/AnalysisHeading" android:text="@string/analysis_result" />
                     <TextView android:id="@+id/feedback" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:textColor="@color/analysis_blue" android:accessibilityLiveRegion="polite" />
+                    <TextView android:id="@+id/result_course" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:visibility="gone" android:saveEnabled="false" android:textStyle="bold" />
                     <TextView android:id="@+id/answer" android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:hint="@string/analysis_result_hint" android:textColorHint="@color/analysis_muted"
                         android:lineSpacingExtra="4dp" android:textIsSelectable="true" android:saveEnabled="false" />

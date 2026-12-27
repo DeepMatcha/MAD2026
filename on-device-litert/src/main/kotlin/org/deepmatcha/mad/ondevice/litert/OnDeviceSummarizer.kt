@@ -38,12 +38,13 @@ class OnDeviceSummarizer(context: Context) {
 }
 
 private const val SUMMARY_PASSAGE_BYTES = 1_500
+private const val NOTICE_PASSAGE_BYTES = 1_360
 private const val NOTICE_GAP = "\n[…]\n"
 
 /** One inference should see both the subject at the beginning and logistics often placed at the end. */
 internal fun noticePassage(text: String): String {
-    if (text.length <= SUMMARY_PASSAGE_BYTES && text.toByteArray(Charsets.UTF_8).size <= SUMMARY_PASSAGE_BYTES) return text
-    val remaining = SUMMARY_PASSAGE_BYTES - NOTICE_GAP.toByteArray(Charsets.UTF_8).size
+    if (text.length <= NOTICE_PASSAGE_BYTES && text.toByteArray(Charsets.UTF_8).size <= NOTICE_PASSAGE_BYTES) return text
+    val remaining = NOTICE_PASSAGE_BYTES - NOTICE_GAP.toByteArray(Charsets.UTF_8).size
     val head = summaryPassages(text, remaining / 2).firstOrNull().orEmpty()
     val tail = summaryPassages(text.reversed(), remaining - remaining / 2).firstOrNull().orEmpty().reversed()
     return head + NOTICE_GAP + tail

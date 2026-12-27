@@ -9,15 +9,15 @@ import org.junit.Test
 
 class NoticeOneLineEngineTest {
     @Test fun offlineExcerptPreservesDatesAndSkipsGreeting() = runBlocking {
-        val line = noticeSummary("과제", "안녕하세요.\n12. 3. 오후 5시까지 제출하세요.\n감사합니다.", null, null)
+        val line = noticeSummary("과제", "안녕하세요.\n12. 3. 오후 5시까지 제출하세요.\n감사합니다.", null)
         assertEquals(NoticeSummaryLine("12. 3. 오후 5시까지 제출하세요.", NoticeSummaryOrigin.EXCERPT), line)
-        assertNull(noticeSummary("", "", null, null))
-        val titleOnly = noticeSummary("수업 변경", " ", { error("Empty notice sent") }, null)
+        assertNull(noticeSummary("", "", null))
+        val titleOnly = noticeSummary("수업 변경", " ", SummaryProvider.SERVER, { error("Empty notice sent") })
         assertEquals("수업 변경", titleOnly?.text)
     }
 
     @Test fun serverNormalizesToOneLineAndSkipsLocalModel() = runBlocking {
-        val line = noticeSummary("공지", "본문", { input ->
+        val line = noticeSummary("공지", "본문", SummaryProvider.SERVER, { input ->
             assertTrue(input.contains("본문"))
             ApiResult.Success("- 요약: 5시에 모이세요.\n추가 설명입니다.")
         }, { error("Local model invoked") })
@@ -27,7 +27,7 @@ class NoticeOneLineEngineTest {
     @Test fun serverKeepsTitleAndDeadlineWithinWholePromptSourceBudget() = runBlocking {
         val deadline = "12월 6일 오후 2시까지 제출하세요."
         val body = "시작 안내\n" + "🌿한글".repeat(3_000) + "\n$deadline"
-        noticeSummary("기말 과제", body, { input ->
+        noticeSummary("기말 과제", body, SummaryProvider.SERVER, { input ->
             assertTrue(input.startsWith("기말 과제\n\n시작 안내"))
             assertTrue(input.endsWith(deadline))
             assertTrue(input.contains("[…]"))
@@ -37,26 +37,39 @@ class NoticeOneLineEngineTest {
         Unit
     }
 
-    @Test fun remoteCacheDoesNotDependOnInstalledLocalModel() {
-        val server = PersonalAiSettings("https://example.edu/v1", "test-model", false)
-        assertEquals(noticeEngineProfile(server, null), noticeEngineProfile(server, "E4B"))
-        assertNotEquals(noticeEngineProfile(null, null), noticeEngineProfile(null, "E4B"))
-        assertNotEquals(noticeEngineProfile(server, null), noticeEngineProfile(server.copy(modelId = "updated"), null))
+    @Test fun cacheProfilesKeepOffServerAndDeviceSeparate() {
+        val server = PersonalAiSettings("https://example.test/v1", "test-model", false)
+        val remote = noticeEngineProfile(SummaryProvider.SERVER, server, null)
+        assertEquals(remote, noticeEngineProfile(SummaryProvider.SERVER, server, "E4B"))
+        assertNotEquals(remote, noticeEngineProfile(SummaryProvider.SERVER, server.copy(modelId = "updated"), null))
+        val serverWithoutConsent = noticeEngineProfile(SummaryProvider.SERVER, null, "E4B")
+        val device = noticeEngineProfile(SummaryProvider.DEVICE, null, "E4B")
+        val off = noticeEngineProfile(null, server, "E4B")
+        assertEquals(off, noticeEngineProfile(null, null, null))
+        assertEquals(4, setOf(remote, serverWithoutConsent, device, off).size)
     }
 
-    @Test fun transientFailureDoesNotPoisonCache() = runBlocking {
-        val failure = ApiResult.Failure(ApiErrorCode.NETWORK, true)
-        val local = noticeSummary("공지", "본문", { failure }, { ApiResult.Success("로컬 결과") })
-        assertEquals(NoticeSummaryLine("로컬 결과", NoticeSummaryOrigin.ON_DEVICE, false), local)
-        val fallback = noticeSummary("공지", "본문", null, { ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, true) })
+    @Test fun serverWithoutConsentOrWithFailureNeverInvokesLocalModel() = runBlocking {
+        val local: suspend (String) -> ApiResult<String> = { error("E4B invoked for personal server selection") }
+        val unapproved = noticeSummary("공지", "본문", SummaryProvider.SERVER, null, local)
+        assertEquals(NoticeSummaryLine("본문", NoticeSummaryOrigin.EXCERPT), unapproved)
+        val failed = noticeSummary("공지", "본문", SummaryProvider.SERVER, { ApiResult.Failure(ApiErrorCode.NETWORK, true) }, local)
+        assertEquals(NoticeSummaryLine("본문", NoticeSummaryOrigin.EXCERPT, false), failed)
+    }
+
+    @Test fun deviceUsesOnlyLocalSelectionAndDoesNotCacheTransientFailure() = runBlocking {
+        val remote: suspend (String) -> ApiResult<String> = { error("Server invoked for local selection") }
+        val actual = noticeSummary("공지", "본문", SummaryProvider.DEVICE, remote, { ApiResult.Success("기기 결과") })
+        assertEquals(NoticeSummaryLine("기기 결과", NoticeSummaryOrigin.ON_DEVICE), actual)
+        val fallback = noticeSummary("공지", "본문", SummaryProvider.DEVICE, remote, { ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, true) })
         assertEquals(NoticeSummaryLine("본문", NoticeSummaryOrigin.EXCERPT, false), fallback)
-        val unavailable = noticeSummary("공지", "본문", null, { ApiResult.Failure(ApiErrorCode.UNSUPPORTED, false) })
+        val unavailable = noticeSummary("공지", "본문", SummaryProvider.DEVICE, remote, { ApiResult.Failure(ApiErrorCode.UNSUPPORTED, false) })
         assertEquals(NoticeSummaryLine("본문", NoticeSummaryOrigin.EXCERPT), unavailable)
     }
 
     @Test fun longExcerptPreservesUnicodeBoundaries() = runBlocking {
         val text = "🌱".repeat(150)
-        val line = requireNotNull(noticeSummary("", text, null, null)).text
+        val line = requireNotNull(noticeSummary("", text, null)).text
         assertEquals("🌱".repeat(119) + "…", line)
     }
 
@@ -66,17 +79,9 @@ class NoticeOneLineEngineTest {
             body = "안녕하세요.\n금요일 오후 6시까지 제출하세요.",
             remote = { error("Remote server should not be called when AI is off") },
             local = { error("Local model should not be called when AI is off") },
-            aiEnabled = false,
+            provider = null,
         )
         assertEquals(NoticeSummaryLine("금요일 오후 6시까지 제출하세요.", NoticeSummaryOrigin.EXCERPT), line)
     }
 
-    @Test fun disabledAiUsesDistinctProfileAndPreservesEnabledProfileOnReenable() {
-        val server = PersonalAiSettings("https://example.edu/v1", "test-model", false)
-        val off = noticeEngineProfile(server, "E4B", aiEnabled = false)
-        assertEquals(off, noticeEngineProfile(null, null, aiEnabled = false))
-        assertNotEquals(off, noticeEngineProfile(server, "E4B", aiEnabled = true))
-        assertNotEquals(off, noticeEngineProfile(null, "E4B", aiEnabled = true))
-        assertNotEquals(off, noticeEngineProfile(null, null, aiEnabled = true))
-    }
 }

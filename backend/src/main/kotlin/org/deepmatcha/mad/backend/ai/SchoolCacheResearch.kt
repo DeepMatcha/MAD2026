@@ -198,7 +198,7 @@ private data class SchoolDocument(
 private fun matches(text: String, terms: List<String>) = terms.count { text.contains(it, ignoreCase = true) }
 
 private val materialLink = Regex("""(?:https?://|//[\w.-]+\.[\w-]+|/(?:api/v1/|courses/\d+|files/\d+))[^\s<>]*""", RegexOption.IGNORE_CASE)
-private fun redactLinks(text: String) = materialLink.replace(text, "링크 생략")
+internal fun redactLinks(text: String) = materialLink.replace(text, "링크 생략")
 private fun documentLabel(course: Course, kind: String, title: String) =
     redactLinks(course.name).take(64) + " · " + kind + " · " + redactLinks(title).take(80)
 

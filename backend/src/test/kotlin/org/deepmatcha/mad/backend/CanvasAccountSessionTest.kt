@@ -1,8 +1,17 @@
 package org.deepmatcha.mad.backend
 
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.io.IOException
+import java.time.Clock
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -18,12 +27,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.deepmatcha.mad.backend.ai.AnalysisSecrets
+import org.deepmatcha.mad.backend.school.CauCampus
+import org.deepmatcha.mad.backend.school.CauTerm
+import org.deepmatcha.mad.backend.school.CauTimetable
+import org.deepmatcha.mad.backend.school.CauTimetableTransport
 import org.deepmatcha.mad.backend.school.canvas.CanvasResponse
 import org.deepmatcha.mad.backend.school.canvas.CanvasTransport
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.AppSettingsPatch
 import org.deepmatcha.mad.contract.PatchField
+import org.deepmatcha.mad.contract.TimetableEntryInput
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -101,6 +115,92 @@ class CanvasAccountSessionTest {
         roster.finish.complete(Unit)
         roster.assertOneCompletedRefresh(session)
     }
+
+    @Test fun accountSyncOnlyImportsUniqueCurrentSectionsAndPreservesManualEdits() = runBlocking {
+        val storage = CanvasSessionStorage(temp.newFolder(), fixtureSecrets)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val currentTerm = """{"name":"2026학년도 2학기","start_at":"2000-01-01","end_at":"2100-01-01"}"""
+        val transport = CanvasTransport { uri, _ ->
+            val body = when (uri.path) {
+                "/api/v1/users/self/profile" -> """{"id":41}"""
+                "/api/v1/courses" -> """[
+                    {"id":1,"name":"분반과목 02분반","term":$currentTerm},
+                    {"id":2,"name":"동명과목","term":$currentTerm},
+                    {"id":3,"name":"재시도과목","term":$currentTerm},
+                    {"id":4,"name":"직접등록과목","term":$currentTerm},
+                    {"id":5,"name":"이전학기","term":${currentTerm.replace("2026", "2025")}},
+                    {"id":6,"name":"계절학기","term":${currentTerm.replace("2학기", "겨울학기")}},
+                    {"id":7,"name":"미정시간","term":$currentTerm},
+                    {"id":8,"name":"별도등록과목","term":$currentTerm}
+                ]"""
+                else -> "[]"
+            }
+            CanvasResponse(200, body)
+        }
+        val failDavinci = AtomicBoolean(true)
+        val lookups = CopyOnWriteArrayList<Pair<String, CauCampus>>()
+        val public = object : CauTimetableTransport {
+            override fun calendar(year: Int) = jsonObject("""{"data":[
+                {"SUBJECT":"2026년 2학기 개강일","START_Y":"2026","START_M":"09","START_D":"01"},
+                {"SUBJECT":"2026년 2학기 기말시험","END_Y":"2026","END_M":"12","END_D":"21"}
+            ]}""")
+
+            override fun lectures(term: CauTerm, campus: CauCampus, name: String): JsonObject {
+                assertEquals("2026-2", term.key)
+                lookups.add(name to campus)
+                if (failDavinci.get() && (name in setOf("직접등록과목", "별도등록과목") ||
+                        name == "재시도과목" && campus == CauCampus.DAVINCI)) {
+                    throw IOException("fixture public source unavailable")
+                }
+                val roomAndTime = if (name == "미정시간") "월미정" else "월1 / 310관 101호"
+                val section = when {
+                    name == "분반과목" && campus == CauCampus.DAVINCI -> "01"
+                    name == "분반과목" -> "02"
+                    name == "동명과목" -> "01"
+                    campus == CauCampus.DAVINCI -> null
+                    else -> "01"
+                }
+                val row = if (section == null) "" else """{"clssnm":"$name","sbjtno":"12345",
+                    "clssno":"$section","campcd":"${campus.code}","shtm":"2","ltbdrm":"$roomAndTime"}"""
+                return jsonObject("""{"msgCode":"success","selectSust":[$row]}""")
+            }
+        }
+        val timetable = CauTimetable(Clock.fixed(Instant.parse("2026-12-07T08:00:00Z"), ZoneOffset.UTC), public)
+        try {
+            withTimeout(15_000) {
+                val session = CanvasAccountSession(storage, scope, transport, timetable = timetable)
+                assertEquals(ApiResult.Success(Unit), session.connectToken("fixture-first"))
+                val backend = session.state.first { !it.syncing }.also { assertNull(it.error) }.backend!!
+                val courseIds = backend.school.observeCourses().first().associate { it.name to it.id }
+                val added = backend.timetable.observeTimetableEntries().first().single()
+                assertEquals(courseIds["분반과목 02분반"], added.courseId)
+                assertEquals(LocalDate.of(2026, 9, 1), added.validFrom)
+                assertEquals(LocalDate.of(2026, 12, 21), added.validUntil)
+                assertFalse(lookups.any { it.first in setOf("이전학기", "계절학기") })
+
+                val manualCourseId = courseIds.getValue("직접등록과목")
+                val manual = TimetableEntryInput(manualCourseId, "직접 입력", DayOfWeek.MONDAY,
+                    LocalTime.of(10, 0), LocalTime.of(10, 50), null, null, null)
+                assertTrue(backend.timetable.createTimetableEntry(manual) is ApiResult.Success)
+                val independent = manual.copy(courseId = null, title = "별도등록과목", startTime = LocalTime.of(9, 0),
+                    endTime = LocalTime.of(9, 50))
+                assertTrue(backend.timetable.createTimetableEntry(independent) is ApiResult.Success)
+                assertEquals(ApiResult.Success(Unit), backend.timetable.deleteTimetableEntry(added.id))
+                failDavinci.set(false)
+                assertEquals(ApiResult.Success(Unit), session.runScheduledSync())
+                assertEquals(ApiResult.Success(Unit), session.refresh())
+                assertEquals(ApiResult.Success(Unit), session.disconnect())
+                assertEquals(ApiResult.Success(Unit), session.connectToken("fixture-first"))
+                val reopened = session.state.first { !it.syncing }.also { assertNull(it.error) }.backend!!
+                val remaining = reopened.timetable.observeTimetableEntries().first()
+                assertEquals(setOf("직접 입력", "재시도과목", "별도등록과목"), remaining.map { it.title }.toSet())
+                assertEquals(3, remaining.size)
+                assertEquals(2, lookups.count { it.first == "분반과목" })
+            }
+        } finally { scope.coroutineContext[Job]!!.cancelAndJoin() }
+    }
+
+    private fun jsonObject(body: String) = JsonParser.parseString(body).asJsonObject
 
     @Test fun rejectsMalformedIdentityAndUnverifiedCredentialBeforeSaving() = runBlocking {
         val storage = CanvasSessionStorage(temp.newFolder(), fixtureSecrets)

@@ -22,7 +22,7 @@ internal class CanvasClient(
     private val credential: suspend () -> String?,
     private val transport: CanvasTransport = UrlConnectionCanvasTransport,
 ) {
-    suspend fun getList(path: String): ApiResult<List<JsonObject>> {
+    suspend fun getList(path: String, maxPages: Int = Int.MAX_VALUE): ApiResult<List<JsonObject>> {
         val requested = parseUri(path)?.takeIf { !it.isAbsolute && it.rawAuthority == null }
             ?.let(CANVAS_ORIGIN::resolve)?.takeIf(::isCanvasApi)
             ?: return ApiResult.Failure(ApiErrorCode.INVALID_ARGUMENT, retryable = false)
@@ -37,6 +37,7 @@ internal class CanvasClient(
         var page: URI? = requested
         while (page != null) {
             currentCoroutineContext().ensureActive()
+            if (seen.size >= maxPages) return ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, false, "canvas_page_limit")
             if (!seen.add(page)) return parseFailure()
             val response = when (val result = request(page, supplied)) {
                 is ApiResult.Failure -> return result
@@ -107,9 +108,9 @@ internal class CanvasClient(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: CanvasCredentialException) {
-            return error.failure
+            return error.failure.copy(detail = CREDENTIAL_UNVERIFIED)
         } catch (_: Exception) {
-            return ApiResult.Failure(ApiErrorCode.INTERNAL, retryable = true)
+            return ApiResult.Failure(ApiErrorCode.INTERNAL, retryable = true, detail = CREDENTIAL_UNVERIFIED)
         }
         if (supplied.isNullOrBlank()) {
             return ApiResult.Failure(ApiErrorCode.UNAUTHENTICATED, retryable = false, detail = "canvas_credential_missing")
@@ -124,7 +125,7 @@ internal class CanvasClient(
         val response = try {
             transport.get(url, token)
         } catch (error: CanvasCredentialException) {
-            return error.failure
+            return error.failure.copy(detail = CREDENTIAL_UNVERIFIED)
         } catch (_: IOException) {
             return ApiResult.Failure(ApiErrorCode.NETWORK, retryable = true)
         }
@@ -138,7 +139,7 @@ internal class CanvasClient(
     }
 
     private fun httpFailure(status: Int): ApiResult.Failure = when (status) {
-        401 -> ApiResult.Failure(ApiErrorCode.UNAUTHENTICATED, retryable = false, detail = "canvas_unauthorized")
+        401 -> canvasHttpUnauthorized()
         403 -> ApiResult.Failure(ApiErrorCode.FORBIDDEN, retryable = false)
         429 -> ApiResult.Failure(ApiErrorCode.RATE_LIMIT, retryable = true)
         else -> ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, retryable = status == 408 || status in 500..599)
@@ -148,6 +149,10 @@ internal class CanvasClient(
 }
 
 internal const val CANVAS_WEB = "https://eclass3.cau.ac.kr"
+private const val CREDENTIAL_UNVERIFIED = "canvas_credential_unverified"
+internal fun canvasHttpUnauthorized() = ApiResult.Failure(ApiErrorCode.UNAUTHENTICATED, false, "canvas_unauthorized")
+internal val ApiResult.Failure.blocksCanvasQuestion: Boolean get() = detail == CREDENTIAL_UNVERIFIED ||
+    code == ApiErrorCode.UNAUTHENTICATED || code == ApiErrorCode.AUTH_EXPIRED || code == ApiErrorCode.CANCELLED
 private val CANVAS_ORIGIN = URI.create(CANVAS_WEB)
 private val ACCOUNT_ID = Regex("[1-9][0-9]{0,19}")
 private val BEARER_VALUE = Regex("[A-Za-z0-9._~+/-]+=*")

@@ -54,13 +54,58 @@ class DynamicCrawlAgentTest {
     }
 
     @Test
+    fun `wide parallel batch returns every tool result and a final answer within the read limit`() = runBlocking {
+        val ids = (3..13).map { "parallel-$it" }
+        fun toolCall(id: String, link: Int) = JsonParser.parseString(call(id, "L$link")).asJsonObject
+                .getAsJsonObject("message").getAsJsonArray("tool_calls")[0].toString()
+        fun batch(calls: List<String>) =
+            """{"finish_reason":"tool_calls","message":{"tool_calls":[${calls.joinToString()}]}}"""
+        val first = listOf(toolCall("first-1", 1), toolCall("first-2", 2))
+        val calls = ids.mapIndexed { index, id -> toolCall(id, index + 3) }
+        var requests = 0
+        val agentServer = PersonalServerClient { _, _, body ->
+            val sent = JsonParser.parseString(body).asJsonObject
+            when (requests++) {
+                0 -> serverReply(batch(first))
+                1 -> {
+                    assertTrue(sent.has("tools"))
+                    serverReply(batch(calls))
+                }
+                else -> {
+                    assertFalse(sent.has("tools"))
+                    val messages = sent.getAsJsonArray("messages").map { it.asJsonObject }
+                    val outcomes = messages.filter { it["role"].asString == "tool" }
+                    assertEquals(listOf("first-1", "first-2") + ids, outcomes.map { it["tool_call_id"].asString })
+                    assertEquals(5, outcomes.count { it["content"].asString.contains("Document") })
+                    assertEquals(8, outcomes.count { it["content"].asString.contains("crawl_page_limit") })
+                    serverReply("""{"finish_reason":"stop","message":{"content":"Read five documents"}}""")
+                }
+            }
+        }
+        val visited = mutableListOf<String>()
+        val reader = DynamicPageReader { uri ->
+            visited += uri.path
+            ApiResult.Success(if (uri.path == "/index") {
+                RenderedPage("Index", (1..13).map { RenderedLink("/$it", "Document $it") })
+            } else RenderedPage("Document ${uri.path}", emptyList()))
+        }
+        val result = DynamicCrawlAgent(agentServer, reader).run(config, "$base/index", "Find a deadline") as ApiResult.Success
+        assertEquals(listOf("/index", "/1", "/2", "/3", "/4", "/5"), visited)
+        assertEquals("Read five documents", result.data.answer)
+        assertEquals(3, requests)
+    }
+
+    @Test
     fun `never opens undiscovered links and stops after the page and turn budgets`() = runBlocking {
         val paths = mutableListOf<String>()
         var requests = 0
-        var toolResult: String? = null
+        var denied: String? = null
+        var finalHasTools = true
         val agentServer = PersonalServerClient { _, _, body ->
-            val messages = JsonParser.parseString(body).asJsonObject.getAsJsonArray("messages")
-            if (requests++ > 0) toolResult = messages.last().asJsonObject["content"].asString
+            val sent = JsonParser.parseString(body).asJsonObject
+            val messages = sent.getAsJsonArray("messages")
+            finalHasTools = sent.has("tools")
+            if (requests++ == 1) denied = messages.last().asJsonObject["content"].asString
             val link = if (requests == 1) "https://other.example.test" else "L${(requests - 1).coerceAtMost(6)}"
             serverReply(call("step-$requests", link))
         }
@@ -72,8 +117,9 @@ class DynamicCrawlAgentTest {
         val result = DynamicCrawlAgent(agentServer, reader).run(config, "$base/1", "Read pages")
         assertEquals("crawl_step_limit", (result as ApiResult.Failure).detail)
         assertEquals((1..6).map { "/$it" }, paths)
-        assertEquals(8, requests)
-        assertTrue(toolResult.orEmpty().contains("crawl_page_limit"))
+        assertEquals(7, requests)
+        assertTrue(denied.orEmpty().contains("crawl_link_not_listed"))
+        assertFalse(finalHasTools)
     }
 
     private fun call(id: String, link: String) =

@@ -39,10 +39,12 @@ import org.deepmatcha.mad.contract.SchoolDocumentRef
 import org.deepmatcha.mad.contract.MadDependencies
 import org.deepmatcha.mad.ondevice.litert.GemmaModelState
 import org.deepmatcha.mad.ui.summary.SummaryScreen
+import org.deepmatcha.mad.ui.summary.summaryMarkdownRenderer
 import org.deepmatcha.mad.ui.theme.MoaTheme
 
 class SummaryActivity : ComponentActivity() {
     private val model by lazy { ViewModelProvider(this)[SummaryViewModel::class.java] }
+    private val summaryRenderer by lazy { summaryMarkdownRenderer(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observing: Job? = null
     private var picking: Job? = null
@@ -74,18 +76,19 @@ class SummaryActivity : ComponentActivity() {
                     SummaryScreen(
                         viewModel = model,
                         noticeId = intent.getStringExtra(NOTICE_ID),
+                        noticeOwner = intent.getStringExtra(NOTICE_OWNER),
                         server = quickServer,
                         onBack = ::finish,
-                        onOpenAdvanced = {
-                            startActivity(Intent(this, SummaryActivity::class.java).putExtra(OPEN_SERVER, model.mode == AiMode.SERVER))
+                        onOpenAdvanced = { mode ->
+                            startActivity(Intent(this, SummaryActivity::class.java).putExtra(OPEN_MODE, mode?.name))
                         },
                     )
                 }
             }
             return
         }
-        if (savedInstanceState == null && intent.getBooleanExtra(OPEN_SERVER, false)) {
-            model.switchMode(AiMode.SERVER)
+        if (savedInstanceState == null) {
+            AiMode.entries.find { it.name == intent.getStringExtra(OPEN_MODE) }?.let(model::switchMode)
         }
         setContentView(R.layout.activity_summary)
         findViewById<View>(R.id.analysis_back).setOnClickListener { finish() }
@@ -95,6 +98,14 @@ class SummaryActivity : ComponentActivity() {
         serverKey = findViewById(R.id.server_key)
         removeKey = findViewById(R.id.remove_server_key)
         loadServerFields()
+        findViewById<EditText>(R.id.canvas_question).apply {
+            setText(model.canvasQuestion.value)
+            doAfterTextChanged { model.editCanvasQuestion(it.toString()) }
+        }
+        findViewById<CheckBox>(R.id.canvas_material_only).setOnClickListener {
+            model.setMaterialOnly((it as CheckBox).isChecked)
+            renderCurrent()
+        }
         source.setText(model.draft)
         source.doAfterTextChanged {
             model.edit(it.toString())
@@ -123,21 +134,16 @@ class SummaryActivity : ComponentActivity() {
             renderCurrent()
         }
         findViewById<RadioGroup>(R.id.ai_modes).apply {
-            isSaveEnabled = false
-            check(when (model.mode) {
-                AiMode.DEVICE -> R.id.mode_device
-                AiMode.SERVER -> R.id.mode_server
-                AiMode.SCHOOL -> R.id.mode_school
-                AiMode.COMPARE -> R.id.mode_compare
-                AiMode.CRAWL -> R.id.mode_crawl
-            })
+            isSaveFromParentEnabled = false
+            check(modeButton(model.mode))
             setOnCheckedChangeListener { _, id ->
                 model.switchMode(when (id) {
                     R.id.mode_server -> AiMode.SERVER
                     R.id.mode_school -> AiMode.SCHOOL
                     R.id.mode_compare -> AiMode.COMPARE
                     R.id.mode_crawl -> AiMode.CRAWL
-                    else -> AiMode.DEVICE
+                    R.id.mode_device -> AiMode.DEVICE
+                    else -> return@setOnCheckedChangeListener
                 })
                 renderCurrent()
             }
@@ -201,24 +207,33 @@ class SummaryActivity : ComponentActivity() {
                         picking?.cancel()
                         if (!lostOwner) model.forgetSchoolData()
                         source.text.clear()
+                        findViewById<EditText>(R.id.canvas_question).text.clear()
                         findViewById<EditText>(R.id.crawl_goal).text.clear()
                     }
                     observedAccount = account
                     renderCurrent()
                 }
             }
-            combine(model.models, model.ui, model.aiEnabled) { models, ui, aiEnabled -> Triple(models, ui, aiEnabled) }
-                .collect { (models, ui, aiEnabled) ->
+            combine(model.models, model.ui, model.aiUsage) { models, ui, usage -> Triple(models, ui, usage) }
+                .collect { (models, ui, usage) ->
                     if (ui.saved) {
                         model.acknowledgeSave()
                         loadServerFields()
                     }
-                    render(models, ui, aiEnabled)
+                    render(models, ui, usage.enabled)
                 }
         }
     }
 
-    private fun renderCurrent() = render(model.models.value, model.ui.value, model.aiEnabled.value)
+    private fun renderCurrent() = render(model.models.value, model.ui.value, model.aiUsage.value.enabled)
+
+    private fun modeButton(mode: AiMode) = when (mode) {
+        AiMode.DEVICE -> R.id.mode_device
+        AiMode.SERVER -> R.id.mode_server
+        AiMode.SCHOOL -> R.id.mode_school
+        AiMode.COMPARE -> R.id.mode_compare
+        AiMode.CRAWL -> R.id.mode_crawl
+    }
 
     private fun loadServerFields() {
         val saved = model.serverSettings
@@ -231,6 +246,7 @@ class SummaryActivity : ComponentActivity() {
     }
 
     private fun render(models: GemmaModelState, ui: SummaryUiState, aiEnabled: Boolean) {
+        findViewById<RadioGroup>(R.id.ai_modes).check(modeButton(model.mode))
         val downloading = ui.downloading || models.download != null
         val busy = downloading || ui.generating
         val onDevice = model.mode == AiMode.DEVICE
@@ -244,7 +260,6 @@ class SummaryActivity : ComponentActivity() {
         val serverSaved = server != null && serverUrl.text.toString().trim() == server.baseUrl &&
             serverModel.text.toString().trim() == server.modelId.orEmpty() &&
             serverKey.text.isBlank() && !removeKey.isChecked
-        val serverAllowed = server?.isAllowedForBuild() == true
         findViewById<Switch>(R.id.ai_enabled_toggle).apply {
             isChecked = aiEnabled
             isEnabled = !downloading
@@ -252,6 +267,8 @@ class SummaryActivity : ComponentActivity() {
         findViewById<View>(R.id.ai_disabled_notice).isVisible = !aiEnabled
         findViewById<View>(R.id.device_config).isVisible = onDevice
         findViewById<View>(R.id.server_config).isVisible = !onDevice
+        findViewById<View>(R.id.server_http_notice).isVisible =
+            serverUrl.text.toString().trim().startsWith("http://", ignoreCase = true)
         findViewById<View>(R.id.summary_input).isVisible = !searching
         findViewById<View>(R.id.crawl_input).isVisible = searching
         findViewById<View>(R.id.crawl_url).isVisible = web
@@ -269,8 +286,8 @@ class SummaryActivity : ComponentActivity() {
         }
         serverKey.isEnabled = !busy && !removeKey.isChecked
         findViewById<Button>(R.id.save_server).isEnabled = !busy && serverUrl.text.isNotBlank() && !serverSaved
-        findViewById<Button>(R.id.test_server).isEnabled = aiEnabled && !busy && serverSaved && serverAllowed
-        renderNoticeConsent(server.takeIf { serverSaved && serverAllowed }, canChange = !busy)
+        findViewById<Button>(R.id.test_server).isEnabled = aiEnabled && !busy && serverSaved
+        renderNoticeConsent(server.takeIf { serverSaved }, canChange = !busy)
         val size = getString(R.string.model_option, choice.label, Formatter.formatFileSize(this, choice.sizeBytes))
         findViewById<TextView>(R.id.model_size).text =
             if (installed) getString(R.string.model_installed, size) else size
@@ -294,10 +311,40 @@ class SummaryActivity : ComponentActivity() {
         findViewById<Button>(R.id.cancel_download).isVisible = ui.downloading
         findViewById<Button>(R.id.cancel_generation).isVisible = ui.cancellable
         source.isEnabled = !busy
-        source.isVisible = !model.hasDocument
+        val asking = model.mode == AiMode.SERVER && model.usesCanvasQuestion
+        val owner = model.canvasOwnerKey
+        val canSetCanvas = model.mode == AiMode.SERVER && owner != null && server != null && serverSaved
+        findViewById<CheckBox>(R.id.allow_canvas_questions).apply {
+            isVisible = canSetCanvas
+            isEnabled = aiEnabled && !busy && canSetCanvas
+            isChecked = canSetCanvas && model.canvasDefault
+            setOnClickListener {
+                if (owner != null && server != null) model.setCanvasDefault(owner, server, isChecked)
+                renderCurrent()
+            }
+        }
+        findViewById<TextView>(R.id.canvas_consent).apply {
+            isVisible = canSetCanvas
+            if (server != null) text = getString(R.string.canvas_default_consent, server.baseUrl)
+        }
+        findViewById<CheckBox>(R.id.canvas_material_only).apply {
+            isVisible = model.mode == AiMode.SERVER && model.canvasDefault && !model.hasInput
+            isChecked = model.materialOnly.value
+            isEnabled = !busy
+        }
+        findViewById<EditText>(R.id.canvas_question).apply {
+            isVisible = asking
+            isEnabled = !busy
+        }
+        source.isVisible = !model.hasDocument && !asking
         findViewById<TextView>(R.id.document_preview).apply {
             isVisible = model.hasDocument
             if (model.hasDocument) text = model.documentTitle + "\n" + model.documentPreview
+        }
+        findViewById<TextView>(R.id.source_course).apply {
+            val course = model.sourceCourse
+            isVisible = course != null
+            text = course?.let { getString(R.string.summary_course, it) }
         }
         findViewById<View>(R.id.clear_document).isVisible = model.hasDocument
         findViewById<View>(R.id.compare_files).isVisible = comparing
@@ -319,23 +366,35 @@ class SummaryActivity : ComponentActivity() {
         findViewById<Button>(R.id.pick_source).isEnabled = !busy && mad.activeDependencies != null
         findViewById<Button>(R.id.summarize).apply {
             setText(when {
+                web -> R.string.start_web_research
                 comparing -> R.string.compare_run
+                asking -> R.string.canvas_question_send
                 searching -> R.string.start_crawl
                 else -> R.string.summarize
             })
             isEnabled = aiEnabled && !busy && when (model.mode) {
                 AiMode.DEVICE -> models.selected == choice && model.hasInput
-                AiMode.SERVER -> serverSaved && serverAllowed && model.hasInput
-                AiMode.SCHOOL -> serverSaved && serverAllowed && mad.activeDependencies != null && model.crawlGoal.isNotBlank()
-                AiMode.COMPARE -> serverSaved && serverAllowed && (mad.activeDependencies != null || names.size >= 2)
-                AiMode.CRAWL -> serverSaved && serverAllowed && model.crawlUrl.isNotBlank() && model.crawlGoal.isNotBlank()
+                AiMode.SERVER -> serverSaved && (model.hasInput || asking)
+                AiMode.SCHOOL -> serverSaved && mad.activeDependencies != null && model.crawlGoal.isNotBlank()
+                AiMode.COMPARE -> serverSaved && (mad.activeDependencies != null || names.size >= 2)
+                AiMode.CRAWL -> serverSaved && model.crawlUrl.isNotBlank() && model.crawlGoal.isNotBlank()
             }
         }
         findViewById<TextView>(R.id.feedback).apply {
             text = ui.feedback
             isVisible = ui.feedback.isNotBlank()
         }
-        findViewById<TextView>(R.id.answer).text = ui.answer
+        findViewById<TextView>(R.id.result_course).apply {
+            isVisible = ui.resultCourse != null && ui.answer.isNotEmpty()
+            text = ui.resultCourse?.let { getString(R.string.summary_course, it) }
+        }
+        findViewById<TextView>(R.id.answer).apply {
+            val content = ui.markdownAnswer to ui.answer
+            if (tag != content) {
+                if (ui.markdownAnswer) summaryRenderer.setMarkdown(this, ui.answer) else text = ui.answer
+                tag = content
+            }
+        }
     }
 
     private fun renderNoticeConsent(server: PersonalAiSettings?, canChange: Boolean) {
@@ -370,7 +429,7 @@ class SummaryActivity : ComponentActivity() {
                 for (course in school.observeCourses().first()) {
                     when (val result = school.listDocuments(course.id)) {
                         is ApiResult.Failure -> incomplete = true
-                        is ApiResult.Success -> entries.addAll(result.data.map { doc -> course.name to doc })
+                        is ApiResult.Success -> entries.addAll(result.data.map { doc -> course.name.ifBlank { getString(R.string.unknown_course_name) } to doc })
                     }
                 }
                 entries.sortWith(compareByDescending<Pair<String, SchoolDocumentRef>> { it.second.kind == ResourceKind.FILE }
@@ -434,7 +493,7 @@ class SummaryActivity : ComponentActivity() {
             }
             .setPositiveButton(R.string.scan_selected) { _, _ ->
                 if (account === mad.activeDependencies) {
-                    model.scanCourseDocuments(account, documents.filterIndexed { index, _ -> selected[index] })
+                    model.scanCourseDocuments(account, course, documents.filterIndexed { index, _ -> selected[index] })
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -459,11 +518,13 @@ class SummaryActivity : ComponentActivity() {
         private const val ASSIGNMENT_ID = "assignment_id"
         private const val NOTICE_ID = "notice_id"
         private const val QUICK = "quick_summary"
-        private const val OPEN_SERVER = "open_server"
+        private const val NOTICE_OWNER = "notice_owner"
+        private const val OPEN_MODE = "open_mode"
 
         internal fun quickIntent(context: Context, notice: LatestNoticeBrief?) =
             Intent(context, SummaryActivity::class.java).putExtra(QUICK, true)
                 .putExtra(NOTICE_ID, notice?.noticeId)
+                .putExtra(NOTICE_OWNER, (context.applicationContext as MadApplication).noticeOwner)
 
         fun intent(context: Context, assignmentId: String): Intent =
             Intent(context, SummaryActivity::class.java).putExtra(ASSIGNMENT_ID, assignmentId)

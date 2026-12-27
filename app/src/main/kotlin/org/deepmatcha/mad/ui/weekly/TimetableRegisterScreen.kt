@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -137,6 +138,10 @@ fun TimetableRegisterScreen(
     var editorEntryId by rememberSaveable { mutableStateOf(initialEntryId) }
     var editorCourseId by rememberSaveable { mutableStateOf<String?>(null) }
     var editorTitle by rememberSaveable { mutableStateOf("") }
+    var lookupOpen by rememberSaveable { mutableStateOf(false) }
+    var lookupCourseId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lookupTitle by rememberSaveable { mutableStateOf("") }
+    var importMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun openEditor(entryId: String?, courseId: String?, title: String) {
         editorEntryId = entryId
@@ -181,16 +186,36 @@ fun TimetableRegisterScreen(
                     courses = courses,
                     courseOrder = courseOrder,
                     entries = entries,
+                        importMessage = importMessage,
                     onBack = onDone,
                     onAdd = { courseId, title ->
                         openEditor(null, courseId, title)
                     },
                     onEdit = { entry ->
                         openEditor(entry.id, entry.courseId, entry.title)
+                        },
+                        onLookup = { courseId, title ->
+                            lookupCourseId = courseId
+                            lookupTitle = title
+                            lookupOpen = true
                     }
                 )
             }
         }
+    }
+
+    if (lookupOpen) {
+        CauTimetableDialog(
+            timetable = dependencies.timetable,
+            courseId = lookupCourseId,
+            courseName = lookupTitle,
+            onClose = { lookupOpen = false },
+            onImported = { count ->
+                importMessage = if (count == 0) "이 분반의 수업 시간이 이미 등록되어 있습니다."
+                else "수업 시간 ${count}개를 등록했습니다."
+                lookupOpen = false
+            },
+        )
     }
 }
 
@@ -290,9 +315,11 @@ private fun CourseList(
     courses: List<Course>,
     courseOrder: Map<String, Int>,
     entries: List<TimetableEntry>,
+    importMessage: String?,
     onBack: () -> Unit,
     onAdd: (courseId: String?, title: String) -> Unit,
-    onEdit: (TimetableEntry) -> Unit
+    onEdit: (TimetableEntry) -> Unit,
+    onLookup: (courseId: String?, title: String) -> Unit,
 ) {
     val slotOrder = compareBy<TimetableEntry> { it.dayOfWeek }
         .thenBy { it.startTime }
@@ -326,8 +353,7 @@ private fun CourseList(
         ScreenHeader(title = "Set Up Timetable", onBack = onBack)
 
         Text(
-            text = "These courses were imported from LearningX. " +
-                "Add the days and times for each course.",
+            text = "Search this term’s CAU timetable or add class times manually.",
             modifier = Modifier.padding(
                 start = 24.dp,
                 end = 24.dp,
@@ -337,6 +363,12 @@ private fun CourseList(
             fontSize = 13.sp,
             lineHeight = 19.sp
         )
+        TextButton(onClick = { onLookup(null, "") }, modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text("중앙대 강의시간표 검색")
+        }
+        importMessage?.let {
+            Text(it, modifier = Modifier.padding(horizontal = 24.dp), color = BodyGray, fontSize = 13.sp)
+        }
 
         // 등록한 과목 수
         Column(
@@ -406,7 +438,8 @@ private fun CourseList(
                     row = row,
                     palette = classPalette(row.courseId, row.title, courseOrder),
                     onAdd = { onAdd(row.courseId, row.title) },
-                    onEdit = onEdit
+                    onEdit = onEdit,
+                    onLookup = row.courseId?.let { id -> { onLookup(id, row.title) } },
                 )
             }
 
@@ -431,7 +464,8 @@ private fun ClassRowCard(
     row: ClassRow,
     palette: CoursePalette,
     onAdd: () -> Unit,
-    onEdit: (TimetableEntry) -> Unit
+    onEdit: (TimetableEntry) -> Unit,
+    onLookup: (() -> Unit)?,
 ) {
     val shape = RoundedCornerShape(18.dp)
     val hasTimes = row.entries.isNotEmpty()
@@ -491,6 +525,9 @@ private fun ClassRowCard(
                     lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium
                 )
+            }
+            if (onLookup != null) {
+                TextButton(onClick = onLookup) { Text("과목명으로 검색") }
             }
         }
 

@@ -16,6 +16,8 @@ import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.deepmatcha.mad.contract.ApiErrorCode
 import org.deepmatcha.mad.contract.ApiResult
@@ -39,9 +41,8 @@ internal class PersonalServerClient(
             return invalidArgument("invalid_ai_server_url")
         }
         val scheme = parsed.scheme?.lowercase(Locale.ROOT)
-        val host = parsed.host ?: return invalidArgument("invalid_ai_server_url")
         val path = parsed.rawPath.orEmpty().trimEnd('/')
-        if (scheme !in setOf("http", "https") || parsed.rawUserInfo != null ||
+        if (scheme !in setOf("http", "https") || parsed.host == null || parsed.rawUserInfo != null ||
             parsed.rawQuery != null || parsed.rawFragment != null ||
             (parsed.port != -1 && parsed.port !in 1..65535) ||
             parsed.path.orEmpty().split('/').any { it == "." || it == ".." }
@@ -51,10 +52,6 @@ internal class PersonalServerClient(
 
         val credential = apiKey.trim()
         if (credential.any { it.code !in 33..126 }) return invalidArgument("invalid_ai_server_key")
-        if (scheme == "http" && (!isLocalAddress(host) || credential.isNotEmpty())) {
-            return invalidArgument("ai_server_requires_https")
-        }
-
         val apiPath = if (path.endsWith("/v1")) path else "$path/v1"
         val normalized = "$scheme://${parsed.rawAuthority}$apiPath"
         return ApiResult.Success(PersonalServerConfig(normalized, modelId?.trim()?.ifEmpty { null }, credential))
@@ -72,13 +69,39 @@ internal class PersonalServerClient(
             },
         )
 
-    suspend fun generate(config: PersonalServerConfig, prompt: String): ApiResult<String> {
+    suspend fun summarize(
+        config: PersonalServerConfig,
+        source: String,
+        format: SummaryFormat,
+        permitted: () -> Boolean = { true },
+    ): ApiResult<String> = when (val result = generate(config, source, format.instruction, permitted)) {
+        is ApiResult.Failure -> result
+        is ApiResult.Success -> format.render(listOf(format.supportedSentences(source, result.data)))
+    }
+
+    suspend fun generate(
+        config: PersonalServerConfig,
+        prompt: String,
+        system: String? = null,
+        permitted: () -> Boolean = { true },
+    ): ApiResult<String> {
+        currentCoroutineContext().ensureActive()
+        if (!permitted()) return ApiResult.Failure(ApiErrorCode.CANCELLED, false)
         val model = when (val result = resolveModel(config)) {
             is ApiResult.Failure -> return result
             is ApiResult.Success -> result.data
         }
-        val messages = JsonArray().apply { add(chatMessage("user", prompt)) }
-        return when (val result = chat(config, model, messages)) {
+        val messages = JsonArray().apply {
+            system?.let { add(chatMessage("system", it)) }
+            add(chatMessage("user", prompt))
+        }
+        // Discovery may have suspended while the user changed account, provider or transfer consent.
+        currentCoroutineContext().ensureActive()
+        if (!permitted()) return ApiResult.Failure(ApiErrorCode.CANCELLED, false)
+        val result = chat(config, model, messages)
+        currentCoroutineContext().ensureActive()
+        if (!permitted()) return ApiResult.Failure(ApiErrorCode.CANCELLED, false)
+        return when (result) {
             is ApiResult.Failure -> result
             is ApiResult.Success -> {
                 val choice = result.data
@@ -160,7 +183,7 @@ internal fun interface PersonalServerTransport {
 private object PersonalServerHttpTransport : PersonalServerTransport {
     override suspend fun execute(uri: URI, credential: String, body: String?) = withContext(Dispatchers.IO) {
         try {
-            // A cleartext LAN request must remain on the direct connection to its configured address.
+            // Keep cleartext requests on a direct connection to the configured endpoint.
             val url = uri.toURL()
             val connection = (if (uri.scheme == "http") url.openConnection(Proxy.NO_PROXY) else url.openConnection())
                 as HttpURLConnection
@@ -214,25 +237,6 @@ private fun JsonObject.text(name: String): String? =
 internal fun chatMessage(role: String, content: String) = JsonObject().apply {
     addProperty("role", role)
     addProperty("content", content)
-}
-
-private fun isLocalAddress(host: String): Boolean {
-    val address = host.trim('[', ']').lowercase(Locale.ROOT)
-    if (address == "localhost" || address == "::1") return true
-    if (':' in address) {
-        val prefix = address.substringBefore(':').toIntOrNull(16) ?: return false
-        return prefix in 0xfc00..0xfdff
-    }
-    val octets = address.split('.').mapNotNull { part ->
-        part.toIntOrNull()?.takeIf { it in 0..255 && it.toString() == part }
-    }
-    if (octets.size != 4 || address.count { it == '.' } != 3) return false
-    return when (octets[0]) {
-        10, 127 -> true
-        172 -> octets[1] in 16..31
-        192 -> octets[1] == 168
-        else -> false
-    }
 }
 
 private fun invalidArgument(detail: String) = ApiResult.Failure(

@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.Assignment
 import org.deepmatcha.mad.contract.FolderKind
@@ -552,17 +553,7 @@ internal class DemoLocalData(
         input: TimetableEntryInput
     ): ApiResult<TimetableEntry> {
 
-        val entry = TimetableEntry(
-            newId(),
-            input.courseId,
-            input.title,
-            input.dayOfWeek,
-            input.startTime,
-            input.endTime,
-            input.location,
-            input.validFrom,
-            input.validUntil
-        )
+        val entry = input.asEntry()
 
         if (!entry.isValid()) {
             return invalidArgument()
@@ -574,6 +565,18 @@ internal class DemoLocalData(
 
         return ApiResult.Success(entry)
     }
+
+    override suspend fun importTimetableEntries(inputs: List<TimetableEntryInput>): ApiResult<Int> {
+        val entries = inputs.distinct().map { it.asEntry() }
+        if (entries.isEmpty() || entries.any { !it.isValid() }) return invalidArgument()
+        val current = timetableEntries.updateAndGet { existing ->
+            existing + entries.filterNot { candidate -> existing.any { candidate.copy(id = it.id) == it } }
+        }
+        return ApiResult.Success(entries.count { it in current })
+    }
+
+    private fun TimetableEntryInput.asEntry() =
+        TimetableEntry(newId(), courseId, title, dayOfWeek, startTime, endTime, location, validFrom, validUntil)
 
     override suspend fun updateTimetableEntry(
         entryId: String,

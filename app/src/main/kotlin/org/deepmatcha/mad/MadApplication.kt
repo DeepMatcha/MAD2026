@@ -51,9 +51,11 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
     private val foreground = MutableStateFlow(false)
     private val noticeRevision = MutableStateFlow(0)
     private val noticeStore by lazy { NoticeSummaryStore(this) }
+    private val canvasRevision = MutableStateFlow(0)
+    internal val canvasSettingsRevision = canvasRevision.asStateFlow()
     private val personalAi by lazy { PersonalAiWorkspace(this) }
-    private val mutableAiEnabled by lazy { MutableStateFlow(noticeStore.isAiEnabled()) }
-    internal val aiEnabled: StateFlow<Boolean> get() = mutableAiEnabled.asStateFlow()
+    private val mutableAiUsage by lazy { MutableStateFlow(noticeStore.usage()) }
+    internal val aiUsage: StateFlow<AiUsage> by lazy { mutableAiUsage.asStateFlow() }
     private val noticeController by lazy {
         val sessions = accountSession.state.onEach { account ->
             if (account.backend != null && demo.value) exitDemo()
@@ -70,16 +72,16 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
                     }.distinctUntilChanged()
                 } else flowOf(true)
                 if (noticeOwner != session.owner) return@flow
-                val enabled = aiEnabled.value
-                val approved = if (enabled) noticeServerFor(session.owner) else null
-                val engine = NoticeOneLineEngine(this@MadApplication, approved, enabled)
+                val revision = noticeRevision.value
+                val provider = aiUsage.value.activeProvider
+                val approved = if (provider == SummaryProvider.SERVER) noticeServerFor(session.owner) else null
+                val engine = NoticeOneLineEngine(this@MadApplication, provider, approved)
+                fun stillCurrent() = revision == noticeRevision.value && aiUsage.value.activeProvider == provider &&
+                    noticeSession(accountSession.state.value, signedInDemo.value) == session &&
+                    (provider != SummaryProvider.SERVER || noticeServerFor(session.owner) == approved)
                 val summary = LatestNoticeSummary(session.school, noticeStore, { resource ->
-                    val currentEnabled = aiEnabled.value
-                    val currentApproved = if (currentEnabled) noticeServerFor(session.owner) else null
-                    if (foreground.value && !accountSession.state.value.syncing &&
-                        noticeOwner == session.owner && currentEnabled == enabled && currentApproved == approved
-                    ) {
-                        engine.generate(resource)
+                    if (foreground.value && !accountSession.state.value.syncing && stillCurrent()) {
+                        engine.generate(resource, ::stillCurrent).takeIf { stillCurrent() }
                     } else null
                 }, engine.profile)
                 emitAll(summary.observe(session.owner, foreground, syncIdle))
@@ -91,11 +93,20 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
     internal val latestNoticeSummary: StateFlow<LatestNoticeState> get() = noticeController.state
     internal val noticeOwner: String? get() = noticeSession(accountSession.state.value, signedInDemo.value)?.owner
 
-    internal fun setAiEnabled(enabled: Boolean) {
-        if (mutableAiEnabled.value == enabled) return
-        noticeStore.setAiEnabled(enabled)
-        mutableAiEnabled.value = enabled
-        noticeSettingsChanged()
+    internal val canvasSession get() = combine(accountSession.state, signedInDemo, inDemo) { _, _, _ ->
+        noticeOwner to activeDependencies
+    }.distinctUntilChanged()
+
+    internal fun setAiEnabled(enabled: Boolean) = setUsage(aiUsage.value.copy(enabled = enabled))
+
+    internal fun selectAiMode(mode: AiMode) = setUsage(aiUsage.value.select(mode))
+
+    private fun setUsage(next: AiUsage) {
+        val previous = aiUsage.value
+        if (previous == next) return
+        noticeStore.setUsage(next)
+        mutableAiUsage.value = next
+        if (previous.activeProvider != next.activeProvider) noticeSettingsChanged()
     }
 
     private fun noticeSession(account: CanvasAccountState, demoSession: NoticeSession?): NoticeSession? {
@@ -108,14 +119,27 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
     internal fun noticeServerFor(owner: String): PersonalAiSettings? {
         if (noticeOwner != owner) return null
         val approved = noticeStore.serverFor(owner) ?: return null
-        val saved = personalAi.settings()?.takeIf { it.isAllowedForBuild() } ?: return null
+        val saved = personalAi.settings() ?: return null
         return approved.takeIf { it.baseUrl == saved.baseUrl && it.modelId == saved.modelId }
+    }
+
+    internal fun canvasServerFor(owner: String): PersonalAiSettings? {
+        if (owner != noticeOwner) return null
+        val saved = personalAi.settings() ?: return null
+        return noticeStore.canvasServerFor(owner, saved)
+    }
+
+    internal fun setCanvasServer(owner: String, server: PersonalAiSettings?) {
+        if (owner != noticeOwner) return
+        if (server != null && server.copy(hasCredential = false) != personalAi.settings()?.copy(hasCredential = false)) return
+        noticeStore.allowCanvasQuestions(owner, server)
+        canvasRevision.value++
     }
 
     internal fun setNoticeServer(owner: String, server: PersonalAiSettings?) {
         if (noticeOwner != owner) return
         if (server != null) {
-            val saved = personalAi.settings()?.takeIf { it.isAllowedForBuild() } ?: return
+            val saved = personalAi.settings() ?: return
             if (server.baseUrl != saved.baseUrl || server.modelId != saved.modelId) return
         }
         noticeStore.allowServer(owner, server)
@@ -143,7 +167,9 @@ class MadApplication : Application(), CanvasAccountSessionOwner {
         noticeController
         applicationScope.launch {
             GemmaModelStore.get(this@MadApplication).state.map { it.selected }
-                .distinctUntilChanged().drop(1).collect { noticeSettingsChanged() }
+                .distinctUntilChanged().drop(1).collect {
+                    if (aiUsage.value.activeProvider == SummaryProvider.DEVICE) noticeSettingsChanged()
+                }
         }
         registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             private var started = 0

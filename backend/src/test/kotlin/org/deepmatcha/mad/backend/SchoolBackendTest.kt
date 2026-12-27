@@ -26,6 +26,8 @@ import org.deepmatcha.mad.contract.AppSettingsPatch
 import org.deepmatcha.mad.contract.CalendarItemPatch
 import org.deepmatcha.mad.contract.JobStatus
 import org.deepmatcha.mad.contract.KstMoment
+import org.deepmatcha.mad.contract.LocalNoteInput
+import org.deepmatcha.mad.contract.NoteKind
 import org.deepmatcha.mad.contract.MadDependencies
 import org.deepmatcha.mad.contract.PatchField
 import org.deepmatcha.mad.contract.Provider
@@ -43,6 +45,33 @@ import org.junit.rules.TemporaryFolder
 class SchoolBackendTest {
     @get:Rule
     val temp = TemporaryFolder()
+
+    @Test
+    fun notesExposeVisibleAssignmentTextAndPreservePersonalNotes() = backendTest {
+        val source = ScriptedSource()
+        val file = seededFile("A")
+        val description = """<p>Submit <span class="label">the report</span> &amp; slides.</p><p>Bring a copy.</p>"""
+        val localNoteId = withBackend(file, source) { backend ->
+            source.complete("A", "a1", assignment().copy(externalId = "html-fixture", description = description))
+            FrontendStub(backend).refreshAndAwait(JobStatus.SUCCEEDED)
+            assertSuccess(backend.notes.createLocalNote(LocalNoteInput(
+                title = "HTML example",
+                body = "<span>Type this tag in class</span>",
+                courseId = null,
+                dateAt = null,
+            ))).id
+        }
+
+        withBackend(file, source) { backend ->
+            val notes = backend.notes.observeNotes().first()
+            val assignment = notes.single { it.source?.externalId == "html-fixture" }
+            val localNote = notes.single { it.id == localNoteId }
+            assertEquals(NoteKind.SCHOOL_ASSIGNMENT, assignment.kind)
+            assertEquals("Submit the report & slides.\nBring a copy.", assignment.body)
+            assertEquals(assignment, assertSuccess(backend.notes.getNote(assignment.id)))
+            assertEquals("<span>Type this tag in class</span>", localNote.body)
+        }
+    }
 
     @Test
     fun partialSyncPreservesFailedCourseCacheAndRetriesOnlyItsLastCheckpoint() = backendTest {
@@ -346,6 +375,7 @@ class SchoolBackendTest {
                 override val calendar = backend.calendar
                 override val sync = backend.sync
                 override val settings = backend.settings
+                override val notes = backend.notes
             }
             return block(dependencies)
         } finally {

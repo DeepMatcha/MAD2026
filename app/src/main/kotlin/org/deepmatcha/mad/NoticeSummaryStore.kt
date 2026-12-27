@@ -1,14 +1,13 @@
 package org.deepmatcha.mad
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.deepmatcha.mad.backend.ai.PersonalAiSettings
 import org.json.JSONException
 import org.json.JSONObject
 
-internal class NoticeSummaryStore(context: Context) : LatestNoticeCache {
-    private val preferences = context.applicationContext.getSharedPreferences(
-        "latest-school-notice", Context.MODE_PRIVATE,
-    )
+internal class NoticeSummaryStore(private val preferences: SharedPreferences) : LatestNoticeCache {
+    constructor(context: Context) : this(context.applicationContext.getSharedPreferences("latest-school-notice", Context.MODE_PRIVATE))
 
     override suspend fun read(owner: String, noticeId: String, fingerprint: String): NoticeSummaryLine? {
         val item = readRecord(key(owner, "result")) ?: return null
@@ -47,10 +46,24 @@ internal class NoticeSummaryStore(context: Context) : LatestNoticeCache {
         editor.apply()
     }
 
-    fun isAiEnabled(): Boolean = preferences.getBoolean(AI_ENABLED_KEY, true)
+    /** Separate foreground permission, keyed by authenticated owner and normalized destination. */
+    fun canvasServerFor(owner: String, saved: PersonalAiSettings): PersonalAiSettings? {
+        val values = preferences.all
+        if (values[key(owner, "canvas-url")] != saved.baseUrl || values[key(owner, "canvas-model")] != saved.modelId) return null
+        return saved.copy(hasCredential = false)
+    }
 
-    fun setAiEnabled(enabled: Boolean) {
-        preferences.edit().putBoolean(AI_ENABLED_KEY, enabled).apply()
+    fun allowCanvasQuestions(owner: String, server: PersonalAiSettings?) {
+        preferences.edit().putString(key(owner, "canvas-url"), server?.baseUrl)
+            .putString(key(owner, "canvas-model"), server?.modelId).apply()
+    }
+
+    fun usage(): AiUsage = AiUsage.restore(preferences.all)
+
+    fun setUsage(usage: AiUsage) {
+        preferences.edit().putBoolean(AiUsage.ENABLED_KEY, usage.enabled)
+            .putString(AiUsage.PROVIDER_KEY, usage.provider.name)
+            .putString(AiUsage.ADVANCED_MODE_KEY, usage.advancedMode.name).apply()
     }
 
     private fun key(owner: String, record: String): String {
@@ -65,9 +78,5 @@ internal class NoticeSummaryStore(context: Context) : LatestNoticeCache {
         } catch (_: JSONException) {
             null
         }
-    }
-
-    private companion object {
-        const val AI_ENABLED_KEY = "ai_enabled"
     }
 }
