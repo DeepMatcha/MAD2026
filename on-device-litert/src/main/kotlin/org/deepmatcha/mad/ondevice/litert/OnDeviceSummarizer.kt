@@ -16,6 +16,12 @@ class OnDeviceSummarizer(context: Context) {
             ?: return@withContext ApiResult.Failure(ApiErrorCode.NOT_FOUND, false, "on_device_model_file")
         engine.summarize(text)
     }
+    suspend fun summarizeNotice(model: GemmaModel, source: String): ApiResult<String> = withContext(Dispatchers.IO) {
+        val file = GemmaModelStore.get(app).selectedFile(model)
+            ?: return@withContext ApiResult.Failure(ApiErrorCode.NOT_FOUND, false, "on_device_model_file")
+        LiteRtTextEngine(file.nameWithoutExtension, file, app.cacheDir).summarizeNotice(source)
+    }
+
     suspend fun extractSchedules(title: String, sections: List<Pair<String, String>>): ApiResult<List<ScheduleEvidence>> =
         withContext(Dispatchers.IO) {
             if (sections.none { it.second.isNotBlank() }) {
@@ -31,9 +37,22 @@ class OnDeviceSummarizer(context: Context) {
     }
 }
 
+private const val SUMMARY_PASSAGE_BYTES = 1_500
+private const val NOTICE_GAP = "\n[…]\n"
+
+/** One inference should see both the subject at the beginning and logistics often placed at the end. */
+internal fun noticePassage(text: String): String {
+    if (text.length <= SUMMARY_PASSAGE_BYTES && text.toByteArray(Charsets.UTF_8).size <= SUMMARY_PASSAGE_BYTES) return text
+    val remaining = SUMMARY_PASSAGE_BYTES - NOTICE_GAP.toByteArray(Charsets.UTF_8).size
+    val head = summaryPassages(text, remaining / 2).firstOrNull().orEmpty()
+    val tail = summaryPassages(text.reversed(), remaining - remaining / 2).firstOrNull().orEmpty().reversed()
+    return head + NOTICE_GAP + tail
+}
+
 // Keep each passage small enough for byte fallback tokenization to fit inside the 2048-token context, including the instructions
 // and output allowance. Prefer a whitespace boundary, and never split a Unicode code point.
-internal fun summaryPassages(text: String): Sequence<String> = sequence {
+internal fun summaryPassages(text: String, maxBytes: Int = SUMMARY_PASSAGE_BYTES): Sequence<String> = sequence {
+    require(maxBytes >= 4)
     var start = 0
     while (start < text.length) {
         var end = start
@@ -47,7 +66,7 @@ internal fun summaryPassages(text: String): Sequence<String> = sequence {
                 point < 0x10000 -> 3
                 else -> 4
             }
-            if (bytes + width > 1500) break
+            if (bytes + width > maxBytes) break
             bytes += width
             end += Character.charCount(point)
             if (Character.isWhitespace(point)) lastBreak = end

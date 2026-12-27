@@ -29,9 +29,9 @@ class DynamicCrawlAgentTest {
             ApiResult.Success(when (uri.path) {
                 "/start" -> RenderedPage("Dynamically rendered index", listOf(
                     RenderedLink("https://other.example.test/elsewhere", "Offsite"),
-                    RenderedLink("/detail?sample=example", "Detail"),
-                ))
-                "/detail" -> RenderedPage("Sample detail", listOf(RenderedLink("/final", "Final")))
+                    RenderedLink("detail?sample=example", "Detail"),
+                ), finalUrl = URI("$base/materials/index"))
+                "/materials/detail" -> RenderedPage("Sample detail", listOf(RenderedLink("/final", "Final")))
                 else -> RenderedPage("Sample date: June 4", emptyList())
             })
         }
@@ -39,8 +39,9 @@ class DynamicCrawlAgentTest {
         val result = (DynamicCrawlAgent(agentServer, reader).run(config, base + "/start", "Find a date")
             as ApiResult.Success).data
         assertEquals("Sample date: June 4", result.answer)
-        assertEquals(listOf("$base/start", "$base/detail?sample=example", "$base/final"), result.visitedUrls)
-        assertEquals(visits, result.visitedUrls)
+        assertEquals(listOf("$base/start", "$base/materials/detail?sample=example", "$base/final"), visits)
+        assertEquals(listOf("$base/materials/index", "$base/materials/detail?sample=example", "$base/final"),
+            result.visitedUrls)
         assertEquals(3, requests.size)
         assertEquals("open_link",
             requests[0].getAsJsonArray("tools")[0].asJsonObject.getAsJsonObject("function")["name"].asString)

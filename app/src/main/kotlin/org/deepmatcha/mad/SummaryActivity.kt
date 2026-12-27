@@ -27,6 +27,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.deepmatcha.mad.backend.ai.PersonalAiSettings
 import org.deepmatcha.mad.contract.ApiResult
 import org.deepmatcha.mad.contract.ResourceKind
 import org.deepmatcha.mad.contract.SchoolDocumentRef
@@ -219,6 +220,7 @@ class SummaryActivity : ComponentActivity() {
         serverKey.isEnabled = !busy && !removeKey.isChecked
         findViewById<Button>(R.id.save_server).isEnabled = !busy && serverUrl.text.isNotBlank() && !serverSaved
         findViewById<Button>(R.id.test_server).isEnabled = !busy && serverSaved
+        renderNoticeConsent(server.takeIf { serverSaved }, canChange = !busy)
         val size = getString(R.string.model_option, choice.label, Formatter.formatFileSize(this, choice.sizeBytes))
         findViewById<TextView>(R.id.model_size).text =
             if (installed) getString(R.string.model_installed, size) else size
@@ -281,6 +283,27 @@ class SummaryActivity : ComponentActivity() {
         }
         findViewById<TextView>(R.id.feedback).text = ui.feedback
         findViewById<TextView>(R.id.answer).text = ui.answer
+    }
+
+    private fun renderNoticeConsent(server: PersonalAiSettings?, canChange: Boolean) {
+        val check = findViewById<CheckBox>(R.id.allow_notice_server)
+        val owner = mad.noticeOwner
+        check.isVisible = BuildConfig.DEBUG && model.mode == AiMode.SERVER && owner != null
+        if (!check.isVisible || owner == null || server == null) {
+            check.isChecked = false
+            check.isEnabled = false
+            check.setOnClickListener(null)
+            return
+        }
+        val destination = server.copy(hasCredential = false)
+        check.isChecked = mad.noticeServerFor(owner)?.copy(hasCredential = false) == destination
+        check.isEnabled = canChange
+        check.setOnClickListener {
+            if (mad.noticeOwner == owner && model.serverSettings?.copy(hasCredential = false) == destination) {
+                mad.setNoticeServer(owner, if (check.isChecked) destination else null)
+            }
+            renderCurrent()
+        }
     }
 
     private fun pickResource(batch: Boolean = false) {

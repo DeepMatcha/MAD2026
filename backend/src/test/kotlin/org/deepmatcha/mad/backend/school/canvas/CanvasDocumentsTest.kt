@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.net.URI
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +32,9 @@ class CanvasDocumentsTest {
             addProperty("id", 55)
             addProperty("title", "기말 공지")
             addProperty("message", html)
+            addProperty("created_at", "2026-10-20T00:00:00Z")
+            addProperty("posted_at", "2026-11-25T09:00:00+09:00")
+            addProperty("updated_at", "2026-12-01T00:00:00Z")
             add("attachments", JsonArray().apply {
                 add(JsonObject().apply {
                     addProperty("id", 77)
@@ -73,6 +77,9 @@ class CanvasDocumentsTest {
             assertFalse(body.text.contains("hidden"))
             assertEquals(body.text.length, noticeDoc.textLength)
             val reopened = CanvasSchoolBackend.open(file, scope, client)
+            val reopenedNotice = (reopened.school.getResource(noticeDoc.id) as ApiResult.Success).data
+            assertEquals(Instant.parse("2026-11-25T00:00:00Z"), reopenedNotice.publishedAt)
+            assertEquals(Instant.parse("2026-12-01T00:00:00Z"), reopenedNotice.source.remoteUpdatedAt)
             assertEquals(docs, (reopened.school.listDocuments(course) as ApiResult.Success).data)
             assertEquals(callsAfterRefresh, calls.size)
             assertFalse(file.readText().contains("test-bearer"))
@@ -82,14 +89,22 @@ class CanvasDocumentsTest {
             val old = JsonParser.parseString(file.readText()).asJsonObject
             val planner = old.getAsJsonObject("state").getAsJsonObject("planner")
             planner.remove("pdfIndexes")
-            planner.getAsJsonObject("notices").entrySet().forEach { it.value.asJsonObject.remove("attachments") }
+            planner.getAsJsonObject("notices").entrySet().forEach {
+                it.value.asJsonObject.remove("attachments")
+                it.value.asJsonObject.remove("publishedAt")
+            }
             legacyFile.writeText(old.toString())
             val migrated = CanvasSchoolBackend.open(legacyFile, scope, client)
+            assertNull((migrated.school.getResource(noticeDoc.id) as ApiResult.Success).data.publishedAt)
             val legacyDocs = (migrated.school.listDocuments(course) as ApiResult.Success).data
             assertEquals(listOf(noticeDoc), legacyDocs)
             assertEquals(callsAfterRefresh, calls.size)
             assertTrue(migrated.refreshDocuments(course) is ApiResult.Success)
             assertTrue((migrated.school.listDocuments(course) as ApiResult.Success).data.any { it.id == "pdf:$course:99" })
+
+            notice.remove("posted_at")
+            assertTrue(backend.refreshNotices(course) is ApiResult.Success)
+            assertNull((backend.school.getResource(noticeDoc.id) as ApiResult.Success).data.publishedAt)
 
             allowListing = true
             assertTrue(backend.refreshDocuments(course) is ApiResult.Success)

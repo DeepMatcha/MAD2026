@@ -44,6 +44,7 @@
     <string name="remove_server_key">저장된 API 키 지우기</string>
     <string name="save_server">서버 저장</string>
     <string name="test_server">저장한 서버 연결 확인</string>
+    <string name="allow_notice_server">홈에서 최신 학교 공지를 요약할 때 공지 제목과 본문을 이 서버로 자동 전송하도록 허용</string>
     <string name="server_saved">서버 설정을 저장했습니다.</string>
     <string name="server_checked">저장한 서버에서 모델 목록을 확인했습니다.</string>
     <string name="server_config_required">서버 주소를 먼저 저장해 주세요.</string>

@@ -43,6 +43,7 @@ internal class SchoolStore(file: File) : SchoolAssignmentSyncStore {
     })
     val state: StateFlow<SchoolState> = mutableState.asStateFlow()
     private var notifyPlanner: ((SchoolState) -> Unit)? = null
+    private var retired = false
 
     fun onPlannerChange(listener: (SchoolState) -> Unit) {
         notifyPlanner = listener
@@ -50,6 +51,12 @@ internal class SchoolStore(file: File) : SchoolAssignmentSyncStore {
     }
 
     suspend fun refreshNotificationDelivery() = writer.withLock { notifyPlanner?.invoke(state.value) ?: Unit }
+
+    /** A retained screen must not overwrite this account's newer snapshot after a reconnect. */
+    suspend fun retire() = writer.withLock {
+        retired = true
+        notifyPlanner = null
+    }
 
     /**
      * Commits the returned state and then returns the command result. A failure may still
@@ -59,6 +66,7 @@ internal class SchoolStore(file: File) : SchoolAssignmentSyncStore {
         transform: (SchoolState) -> Pair<SchoolState, ApiResult<T>>,
     ): ApiResult<T> = withContext(Dispatchers.IO) {
         writer.withLock {
+            if (retired) return@withLock ApiResult.Failure(ApiErrorCode.CANCELLED, retryable = false)
             val current = mutableState.value
             val (changed, result) = transform(current)
             val next = changed.queueCalendarEdits(current).recordAlerts(current, Instant.now())

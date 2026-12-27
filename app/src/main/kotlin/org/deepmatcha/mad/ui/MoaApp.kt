@@ -45,9 +45,9 @@ fun MoaApp() {
                 onAccount = { manageAccount = true }
             )
         }
-        demoLogin && account.backend == null && !inDemo -> LoginScreen(onLoggedIn = {
+        demoLogin && account.backend == null && !inDemo -> LoginScreen(onLoggedIn = { studentId ->
             demoLogin = false
-            app.enterDemo()
+            app.enterDemo(studentId)
         }, onBack = { demoLogin = false })
         else -> SchoolConnectionScreen(
             app = app,

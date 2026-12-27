@@ -9,17 +9,16 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.Proxy
 import java.net.URI
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.deepmatcha.mad.contract.ApiErrorCode
@@ -34,13 +33,16 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
     override suspend fun read(url: URI): ApiResult<RenderedPage> {
         val pageUrl = crawlUrl(url.toString())
             ?: return ApiResult.Failure(ApiErrorCode.INVALID_ARGUMENT, false, "invalid_crawl_target")
-        val document = withContext(Dispatchers.IO) { fetch(pageUrl, 1024 * 1024) }
+        val document = withContext(Dispatchers.IO) {
+            val context = currentCoroutineContext()
+            fetchCrawlResource(pageUrl, pageUrl, 1024 * 1024, checkActive = { context.ensureActive() })
+        }
         if (document == null || document.mime != "text/html") {
             return ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, true, "crawl_document_unavailable")
         }
         return try {
             withContext(Dispatchers.Main.immediate) {
-                val page = withTimeoutOrNull(14_000) { render(pageUrl, document) }
+                val page = withTimeoutOrNull(14_000) { render(document) }
                 if (page == null) ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, true, "crawl_render_timeout")
                 else ApiResult.Success(page)
             }
@@ -52,7 +54,9 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private suspend fun render(url: URI, document: Resource): RenderedPage {
+    private suspend fun render(document: CrawlResource): RenderedPage {
+        val url = document.url
+        val context = currentCoroutineContext()
         val view = WebView(app)
         val loaded = CompletableDeferred<Unit>()
         val value = CompletableDeferred<String>()
@@ -100,8 +104,13 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
                         return WebResourceResponse(document.mime, document.encoding, 200, "OK",
                             mapOf("Content-Security-Policy" to policy), ByteArrayInputStream(document.bytes))
                     }
-                    if (transfers.incrementAndGet() > 24) return blocked()
-                    val resource = fetch(resourceUrl, 512 * 1024) ?: return blocked()
+                    val resource = try {
+                        fetchCrawlResource(url, resourceUrl, 512 * 1024,
+                            allowRequest = { transfers.incrementAndGet() <= 24 },
+                            checkActive = { context.ensureActive() })
+                    } catch (_: CancellationException) {
+                        null
+                    } ?: return blocked()
                     return WebResourceResponse(resource.mime, resource.encoding, ByteArrayInputStream(resource.bytes))
                 }
             }
@@ -115,7 +124,7 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
             return RenderedPage(json.getString("text"), List(links.length()) { index ->
                 val link = links.getJSONArray(index)
                 RenderedLink(link.getString(0), link.getString(1))
-            })
+            }, finalUrl = url)
         } finally {
             if (!rendererGone) {
                 view.stopLoading()
@@ -123,45 +132,6 @@ class WebViewPageReader(context: Context) : DynamicPageReader {
             }
         }
     }
-
-    private fun fetch(uri: URI, limit: Int): Resource? {
-        return try {
-            val connection = uri.toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
-            try {
-                connection.instanceFollowRedirects = false
-                connection.useCaches = false
-                connection.connectTimeout = 5_000
-                connection.readTimeout = 5_000
-                if (connection.responseCode !in 200..299) return null
-                val type = connection.contentType.orEmpty().split(';')
-                val mime = type.first().trim().lowercase().ifBlank { "application/octet-stream" }
-                val encoding = type.drop(1).firstNotNullOfOrNull {
-                    it.trim().takeIf { parameter -> parameter.startsWith("charset=", ignoreCase = true) }
-                        ?.substringAfter('=')?.trim('"')
-                }
-                val bytes = connection.inputStream.use { input ->
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count == -1) break
-                        if (count > limit - output.size()) return null
-                        output.write(buffer, 0, count)
-                    }
-                    output.toByteArray()
-                }
-                Resource(mime, encoding, bytes)
-            } finally {
-                connection.disconnect()
-            }
-        } catch (_: IOException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-    }
-
-    private data class Resource(val mime: String, val encoding: String?, val bytes: ByteArray)
 
     private fun blocked() = WebResourceResponse(
         "text/plain", "UTF-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)),

@@ -116,7 +116,7 @@ internal object SyntheticSchoolRuntime {
             val seeded = store.upsertCourses(SyntheticSchoolSource.courses)
             check(seeded is ApiResult.Success) { "Could not initialize the local school store" }
             SchoolBackend.open(store, SyntheticSchoolSource, scope, Clock.systemUTC(), context = appContext) { interval ->
-                withContext(Dispatchers.IO) { scheduleSchoolSync(appContext, interval) }
+                withContext(Dispatchers.IO) { scheduleSyntheticSchoolSync(appContext, interval) }
             }.also { backend = it }
         }
     }

@@ -12,26 +12,31 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.deepmatcha.mad.contract.ApiResult
-import org.deepmatcha.mad.contract.JobStatus
-import org.deepmatcha.mad.contract.SyncService
+import org.deepmatcha.mad.backend.school.awaitSchoolSync
 
-private const val SCHOOL_SYNC_JOB_ID = 0x4D414401
+private const val SYNTHETIC_SYNC_JOB_ID = 0x4D414401 // Also identifies existing openSynthetic registrations.
+private const val CANVAS_SYNC_JOB_ID = 0x4D414402
 
-internal fun scheduleSchoolSync(context: Context, intervalMinutes: Int) {
+internal fun scheduleSyntheticSchoolSync(context: Context, intervalMinutes: Int) =
+    scheduleSchoolSync(context, SYNTHETIC_SYNC_JOB_ID, intervalMinutes)
+
+internal fun updateCanvasSchoolSync(context: Context, intervalMinutes: Int?) {
+    if (intervalMinutes == null) context.getSystemService(JobScheduler::class.java).cancel(CANVAS_SYNC_JOB_ID)
+    else scheduleSchoolSync(context, CANVAS_SYNC_JOB_ID, intervalMinutes)
+}
+
+private fun scheduleSchoolSync(context: Context, jobId: Int, intervalMinutes: Int) {
     val scheduler = context.getSystemService(JobScheduler::class.java)
     val interval = TimeUnit.MINUTES.toMillis(intervalMinutes.toLong())
     val service = ComponentName(context, SchoolSyncJobService::class.java)
-    val current = scheduler.getPendingJob(SCHOOL_SYNC_JOB_ID)
+    val current = scheduler.getPendingJob(jobId)
     if (current?.service == service && current.isPeriodic && current.intervalMillis == interval) return
 
-    val job = JobInfo.Builder(SCHOOL_SYNC_JOB_ID, service)
+    val job = JobInfo.Builder(jobId, service)
         .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
         .setPersisted(true)
         .setPeriodic(interval, JobInfo.getMinFlexMillis())
@@ -41,15 +46,21 @@ internal fun scheduleSchoolSync(context: Context, intervalMinutes: Int) {
 
 /** Android dispatches the periodic run in the app process, including after a process restart. */
 internal class SchoolSyncJobService : JobService() {
-    private val scope = CoroutineScope(Dispatchers.Main)
-    private var currentRun: Job? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val runs = mutableMapOf<Int, Job>()
 
     override fun onStartJob(params: JobParameters): Boolean {
-        currentRun = scope.launch {
+        val session = when (params.jobId) {
+            CANVAS_SYNC_JOB_ID -> (application as? CanvasAccountSessionOwner)?.accountSession ?: return false
+            SYNTHETIC_SYNC_JOB_ID -> null
+            else -> return false
+        }
+        runs.remove(params.jobId)?.cancel()
+        runs[params.jobId] = scope.launch {
             val run = coroutineContext.job
             try {
-                val backend = SyntheticSchoolRuntime.get(applicationContext)
-                runScheduledSync(backend.sync)
+                if (session != null) session.runScheduledSync()
+                else SyntheticSchoolRuntime.get(applicationContext).sync.awaitSchoolSync()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: IOException) {
@@ -57,8 +68,8 @@ internal class SchoolSyncJobService : JobService() {
             } catch (_: IllegalStateException) {
                 // An unsuccessful opening can be retried at the next scheduled run.
             } finally {
-                if (currentRun === run) {
-                    currentRun = null
+                if (runs[params.jobId] === run) {
+                    runs.remove(params.jobId)
                     jobFinished(params, false)
                 }
             }
@@ -67,31 +78,13 @@ internal class SchoolSyncJobService : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        currentRun?.cancel()
-        currentRun = null
+        runs.remove(params.jobId)?.cancel()
         return false
     }
 
     override fun onDestroy() {
-        currentRun = null
+        runs.clear()
         scope.cancel()
         super.onDestroy()
-    }
-
-    private suspend fun runScheduledSync(sync: SyncService) {
-        var jobId: String? = null
-        try {
-            withContext(NonCancellable) {
-                val started = sync.startSync()
-                if (started is ApiResult.Success) jobId = started.data
-            }
-            val startedJobId = jobId ?: return
-            sync.observeSyncJob(startedJobId).first {
-                it.state != JobStatus.QUEUED && it.state != JobStatus.RUNNING
-            }
-        } catch (cancelled: CancellationException) {
-            jobId?.let { withContext(NonCancellable) { sync.cancelSync(it) } }
-            throw cancelled
-        }
     }
 }

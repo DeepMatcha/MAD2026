@@ -84,6 +84,71 @@ class ScheduleExtractionTest {
         assertEquals(ApiResult.Success(listOf(ScheduleEvidence("2쪽", deadline), ScheduleEvidence("2쪽", change))), result)
     }
 
+    @Test fun adjacentDateFirstSelectionsKeepTheirOwnEventLabels() = runBlocking {
+        val text = "12월 1일\n휴강\n12월 8일\n기말 발표"
+        val result = selectScheduleEvidence("공지", listOf("본문" to text)) { "[[1,2],[3,4]]" }
+        assertEquals(ApiResult.Success(listOf(
+            ScheduleEvidence("본문", "12월 1일\n휴강"),
+            ScheduleEvidence("본문", "12월 8일\n기말 발표"),
+        )), result)
+    }
+
+    @Test fun widerOverlappingWindowCannotMergeTwoExplicitlySeparateEvents() = runBlocking {
+        val events = listOf("12월 1일", "휴강", "12월 8일", "기말 발표")
+        val lines = List(20) { "설명" } + events + "끝"
+        var selectedPairs = false
+        var selectedWiderSpan = false
+        val result = selectScheduleEvidence("공지", listOf("본문" to lines.joinToString("\n"))) { prompt ->
+            val input = rows(prompt)
+            val (firstDate, cancellation, secondDate, presentation) = events.map { input.indexOf(it) + 1 }
+            when {
+                minOf(cancellation, secondDate, presentation) == 0 -> "[]"
+                firstDate > 0 -> {
+                    selectedPairs = true
+                    "[[$firstDate,$cancellation],[$secondDate,$presentation]]"
+                }
+                else -> {
+                    selectedWiderSpan = true
+                    "[[$cancellation,$presentation]]"
+                }
+            }
+        }
+        assertTrue("Expected both split and overlapping selections", selectedPairs && selectedWiderSpan)
+        assertEquals(ApiResult.Success(listOf(
+            ScheduleEvidence("본문", "12월 1일\n휴강"),
+            ScheduleEvidence("본문", "12월 8일\n기말 발표"),
+        )), result)
+    }
+
+    @Test fun explicitFallbackCannotBridgeTwoSelectedDateFirstEvents() = runBlocking {
+        val first = "12월 1일\n휴강 일정:"
+        val second = "12월 8일\n기말 발표"
+        val result = selectScheduleEvidence("공지", listOf("본문" to "$first\n$second")) { "[[1,2],[3,4]]" }
+        assertEquals(ApiResult.Success(listOf(ScheduleEvidence("본문", first), ScheduleEvidence("본문", second))), result)
+    }
+
+    @Test fun singletonHeadingRecoversUnclaimedDateBeforeNextSelectedEvent() = runBlocking {
+        val meeting = "교수 면담\n12월 1일"
+        val presentation = "기말 발표\n12월 8일"
+        val result = selectScheduleEvidence("공지", listOf("본문" to "$meeting\n$presentation")) { "[[1,1],[3,4]]" }
+        assertEquals(ApiResult.Success(listOf(
+            ScheduleEvidence("본문", meeting), ScheduleEvidence("본문", presentation),
+        )), result)
+    }
+
+    @Test fun selectedAssignmentWithUntilTimeIsAVerbatimDeadline() = runBlocking {
+        val line = "과제 2는 12월 8일 23:59까지입니다."
+        val result = selectScheduleEvidence("공지", listOf("본문" to line)) { "[[1,1]]" }
+        assertEquals(ApiResult.Success(listOf(ScheduleEvidence("본문", line))), result)
+    }
+
+    @Test fun selectedAssignmentExamplesAndReferenceDatesAreNotDeadlines() = runBlocking {
+        for (line in listOf("예시: 과제 2는 12월 8일 23:59까지입니다.", "과제 2의 참고 자료는 12월 8일에 작성되었습니다.")) {
+            val result = selectScheduleEvidence("공지", listOf("본문" to line)) { "[[1,1]]" }
+            assertEquals(line, ApiResult.Success(emptyList<ScheduleEvidence>()), result)
+        }
+    }
+
     @Test fun explicitRowsNeedACommitmentAndRejectExamplesAndHistoricalDates() = runBlocking {
         val cases = listOf(
             "기말 시험 | 12월 18일 14:00" to true,
@@ -105,6 +170,24 @@ class ScheduleExtractionTest {
             val items = (result as ApiResult.Success).data
             assertEquals(text, expected, items.isNotEmpty())
             if (expected) assertEquals(text, items.single().quote)
+        }
+    }
+
+    @Test fun mixedGradingDetailDoesNotDiscardTheVerbatimDeadline() = runBlocking {
+        val line = "보고서 제출 마감은 12월 8일이며 배점은 20점입니다."
+        val result = selectScheduleEvidence("과제 안내", listOf("본문" to line)) { "[[1,1]]" }
+        assertEquals(ApiResult.Success(listOf(ScheduleEvidence("본문", line))), result)
+    }
+
+    @Test fun slashDatesAreDeadlinesButSubmissionCountsAreNotDates() = runBlocking {
+        val positive = listOf("보고서 제출 마감: 3/4", "과제 제출 마감은 12/8까지입니다.")
+        val negative = listOf("과제 제출 마감 현황: 제출 인원 3/4명 (전체 4명)", "시험 배점: 3/4점")
+        for (selection in listOf("[]", "[[1,1]]")) {
+            for (line in positive + negative) {
+                val result = selectScheduleEvidence("과제 안내", listOf("본문" to line)) { selection }
+                val expected = if (line in positive) listOf(ScheduleEvidence("본문", line)) else emptyList()
+                assertEquals("$selection: $line", ApiResult.Success(expected), result)
+            }
         }
     }
 

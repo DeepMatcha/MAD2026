@@ -78,7 +78,7 @@ private val OnBlue = Color(0xFFF5F5F5)
  */
 @Composable
 fun LoginScreen(
-    onLoggedIn: () -> Unit,
+    onLoggedIn: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -103,20 +103,19 @@ fun LoginScreen(
     fun submit() {
         if (!canSubmit) return
 
+        val submittedId = userId.trim()
+        val submittedPassword = password
+        loading = true
         focusManager.clearFocus()
         scope.launch {
-            loading = true
             errorMessage = null
             credentialsRejected = false
 
-            val result = dependencies.integrations.connectSchool(
-                studentId = userId.trim(),
-                password = password
-            )
+            val result = dependencies.integrations.connectSchool(submittedId, submittedPassword)
 
             loading = false
             when (result) {
-                is ApiResult.Success -> onLoggedIn()
+                is ApiResult.Success -> onLoggedIn(submittedId)
 
                 is ApiResult.Failure -> {
                     credentialsRejected =

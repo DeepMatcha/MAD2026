@@ -313,7 +313,10 @@ class SummaryViewModel(private val app: Application) : AndroidViewModel(app) {
 
     internal fun saveServer(url: String, model: String, key: String?) = runOperation {
         when (val result = personal.save(url, model, key)) {
-            is ApiResult.Success -> SummaryUiState(feedback = app.getString(R.string.server_saved), saved = true)
+            is ApiResult.Success -> {
+                (app as MadApplication).noticeSettingsChanged()
+                SummaryUiState(feedback = app.getString(R.string.server_saved), saved = true)
+            }
             is ApiResult.Failure -> serverFailure(result)
         }
     }
