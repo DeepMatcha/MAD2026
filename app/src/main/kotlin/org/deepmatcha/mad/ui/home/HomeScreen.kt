@@ -1,5 +1,6 @@
 package org.deepmatcha.mad.ui.home
 
+import android.content.res.Configuration
 import org.deepmatcha.mad.contract.NoteKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -100,6 +102,7 @@ internal fun HomeScreen(
     onOpenAi: () -> Unit,
     onQuickSummary: (LatestNoticeBrief?) -> Unit,
     onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
     onTaskClick: (String) -> Unit = {},
     onLocalNoteClick: (String) -> Unit = {},
     onEventClick: (CalendarItem) -> Unit = {},
@@ -107,6 +110,7 @@ internal fun HomeScreen(
     onPendingChangesClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     val app = context.applicationContext as MadApplication
     val dependencies = remember(app) { app.dependencies }
@@ -157,7 +161,7 @@ internal fun HomeScreen(
             range = range,
             includeCompleted = true
         )
-    }.collectAsState(initial = emptyList())
+    }.collectAsState(initial = null)
 
     // WorkSummary is the backend's authoritative SCHOOL ASSIGNMENT summary.
     // Notes and personal events do not count toward these four figures.
@@ -168,9 +172,9 @@ internal fun HomeScreen(
         dependencies.calendar.observeWorkSummary(summaryRange)
     }.collectAsState(initial = WorkSummary(0, 0, 0, 0))
 
-    val pendingChanges by remember(dependencies) {
+    val loadedChanges by remember(dependencies) {
         dependencies.calendar.observePendingChanges()
-    }.collectAsState(initial = emptyList())
+    }.collectAsState(initial = null)
 
     // Notes are observed only to identify projected local notes and their folders.
     // Home does NOT create separate CalendarItems or duplicate calendar entries.
@@ -184,7 +188,8 @@ internal fun HomeScreen(
     val localNoteIds = localNotesById.keys
     val folderNames = folders.associate { it.folderId to it.displayName }
     val courseNames = courses.associate { it.id to it.name }
-    val homeItems = calendarItems.filter { it.kind != CalendarKind.CLASS && !it.hidden }
+    val homeItems = calendarItems.orEmpty().filter { it.kind != CalendarKind.CLASS && !it.hidden }
+    val pendingChanges = loadedChanges.orEmpty()
 
     val markedDates = homeItems.map {
         it.startAt.date
@@ -193,6 +198,16 @@ internal fun HomeScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var scrollAfterDateSelection by remember { mutableStateOf(false) }
+
+    // An empty first layout would clamp the restored scroll position on return from detail.
+    if ((calendarItems == null || loadedChanges == null) &&
+        (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)
+    ) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
 
     // The list starts at the selected date, so the first group is either that
     // day's tasks or the nearest upcoming date when the chosen day is empty.
@@ -219,14 +234,14 @@ internal fun HomeScreen(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(Color(0xFFF8F9FB)),
         contentPadding = PaddingValues(
             start = 22.dp,
             end = 22.dp,
-            top = 40.dp,
-            bottom = 130.dp
+            top = if (isLandscape) 12.dp else 40.dp,
+            bottom = 16.dp
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -240,10 +255,7 @@ internal fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(
-                            top = 20.dp,
-                            bottom = 20.dp
-                        ),
+                        .padding(vertical = if (isLandscape) 8.dp else 20.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
