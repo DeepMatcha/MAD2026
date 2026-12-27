@@ -52,7 +52,7 @@ private class SchoolCachePages(
     private val terms: List<String>,
     entries: List<SchoolDocument>,
 ) : DynamicPageReader {
-    private class Page(val label: String, val read: suspend () -> ApiResult<RenderedPage>)
+    private class Page(val label: String, val sourceKey: URI, val read: suspend () -> ApiResult<RenderedPage>)
 
     private val documents = mutableMapOf<URI, Page>()
     private val pdfLinks = mutableMapOf<String, RenderedLink>()
@@ -61,9 +61,13 @@ private class SchoolCachePages(
         link(doc.label) { ApiResult.Success(detail(doc)) }
     })
 
-    private fun link(label: String, sourceLabel: String = label, read: suspend () -> ApiResult<RenderedPage>): RenderedLink {
+    private fun link(
+        label: String, sourceLabel: String = label, sourceKey: URI? = null,
+        read: suspend (URI) -> ApiResult<RenderedPage>,
+    ): RenderedLink {
         val uri = URI(INDEX_URL).resolve("/documents/" + (documents.size + 1))
-        documents[uri] = Page(sourceLabel, read)
+        val key = sourceKey ?: uri
+        documents[uri] = Page(sourceLabel, key) { read(key) }
         return RenderedLink(uri.path, label)
     }
 
@@ -95,7 +99,7 @@ private class SchoolCachePages(
         return body.copy(text = text, links = allowed.values.map { ref ->
             pdfLinks.getOrPut(ref.id) {
                 val label = documentLabel(doc.course, "첨부 PDF", ref.title)
-                link(label) { readPdf(ref.id, label) }
+                link(label) { readPdf(ref.id, label, it) }
             }
         })
     }
@@ -103,7 +107,7 @@ private class SchoolCachePages(
     private fun unavailable(label: String, reason: String = "권한 또는 본문 텍스트를 확인할 수 없음"): String =
         "$label: 첨부 자료 미확인 ($reason)".also { unverified += it }
 
-    private suspend fun readPdf(id: String, label: String): ApiResult<RenderedPage> {
+    private suspend fun readPdf(id: String, label: String, sourceKey: URI): ApiResult<RenderedPage> {
         val sections = when (val result = school.readDocument(id)) {
             is ApiResult.Success -> result.data
             is ApiResult.Failure -> return result.copy(detail = unavailable(label))
@@ -124,7 +128,7 @@ private class SchoolCachePages(
         val links = passages.asSequence().filterIndexed { index, _ -> index !in selected }.chunked(6).take(MAX_DOCUMENTS)
             .mapIndexed { index, group ->
                 val span = "PDF ${group.first().page}–${group.last().page}쪽 · 구간 ${index + 1}"
-                link(span, sourceLabel = label) { render(group) }
+                link(span, sourceLabel = label, sourceKey = sourceKey) { render(group) }
             }.toList()
         return render(selected.map { passages[it] }, links, "관련 본문 발췌 (부족하면 쪽 구간을 여세요):\n")
     }
@@ -132,13 +136,14 @@ private class SchoolCachePages(
     fun answer(result: CrawlResult): ApiResult<SchoolResearchResult> {
         val visited = result.visitedUrls.mapNotNull { url ->
             val uri = URI(url)
-            documents[uri]?.let { uri to it.label }
+            documents[uri]?.let { uri to it }
         }.toMap()
         if (visited.isEmpty()) return ApiResult.Failure(ApiErrorCode.SOURCE_UNAVAILABLE, false, "school_research_no_evidence")
-        val labels = visited.flatMap { (uri, label) -> listOf(uri.toString() to label, uri.path to label) }.toMap()
+        val labels = visited.flatMap { (uri, page) -> listOf(uri.toString() to page.label, uri.path to page.label) }.toMap()
         // School answers cite local titles. Model-generated URLs have no verified relationship to a cache entry.
         val answer = reference.replace(result.answer) { match -> labels[match.value] ?: "링크 생략" }
-        return ApiResult.Success(SchoolResearchResult((listOf(answer) + unverified).joinToString("\n"), visited.values.distinct()))
+        val sources = visited.values.distinctBy { it.sourceKey }.map { it.label }
+        return ApiResult.Success(SchoolResearchResult((listOf(answer) + unverified).joinToString("\n"), sources))
     }
 
     companion object {
